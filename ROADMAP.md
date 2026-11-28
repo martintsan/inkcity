@@ -110,6 +110,101 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [x] `npm run all` / CI（GitHub Actions：test + demo build + 截图 artifact）。
 - [x] 版本与 changelog；页面 chrome 文案 i18n（en/zh）。
 
+---
+
+# v2 · 与参考实现的差距对比与新路线图（2026-11-28）
+
+本轮先修了两个缺陷：① 港湾倒影不再反射标注/海鸥（overlay 层 layer 1，
+反射相机 clone 后 disable）；② 黄昏不再全窗亮灯（逐窗 hash + 每栋种子，
+约 42% 亮、色温微差，店铺另算）。
+
+## 对比方法
+
+取一个同题材的公开实现（tarball）下载到 /tmp 做**方法论级**研读
+（SKILL.md + references/city-json.md + seasons-occasions.md + Portofino 示例
+渲染器），不复制代码，保持独立实现。架构差异：它是 **SVG 2D painter**
+（接受画家排序），我们是 **WebGL 真深度缓冲**。对方的长处在材质笔触、立面词汇、
+街道生活与季节叙事；我们的长处在深度正确、自由 orbit、地形、平面反射、性能。
+
+## 差距表
+
+| 维度 | 参考实现 | Ink City 现状 | 差距 |
+|---|---|---|---|
+| 立面词汇 | 13 种 facade + 规则引擎（type/use/name/famous/minLevels/nearStreet）+ 单栋 override | 单一窗格 shader + shopfront | 大 |
+| 立面细节 | painted 式窄窗+ painted surrounds/quoins、百叶开/合比例、阳台（some/all）、glazing bars、cornices/trim | 无 | 大 |
+| 店铺 | POI 驱动（地图有 named shop 才开）+ fascia 招牌文字 + 雨棚深度/条纹 | 临街启发式、无招牌 | 中 |
+| 屋顶 | OSM roof:shape、ridge long/short/street、roofTex（kawara/pantile/slate/tiles/copper）、eaves、parapet+屋顶设备、pyramidal | gabled/hipped/fan，无纹理/女儿墙/烟囱 | 大 |
+| 著名建筑 | 保持完整不裁切（famous/cut 规则） | plot 裁剪会切边 | 小 |
+| 铺装 | slabs 错缝/ishidatami/tiles/grid 四种真实铺装 | 平 ribbon | 中 |
+| 街道家具 | 路灯 auto、咖啡桌+遮阳伞（POI 前）、招牌 | 无 | 中 |
+| 树 | 7 种树形 + 物种规则（樱/松/柏）+ mix/share + 照片补树 | icosahedron blob 两种 | 中 |
+| 人/车 | 行人/自行车/车（含 taxi share）沿路移动、crowd 倍率、雨伞 | 无 | 大 |
+| 季节/天气/节庆 | 四季 + wet/dry + 雪/冰 + petals/fluff 雨丝 + haze + night litShare + 节庆 decor，每条 note 带来源 | summer/autumn + dusk | 大 |
+| 水 | 岸边加深 wash + 亮水线 + 建筑/树/船倒影碎成水平软带 + 明暗波纹漂移 + 冰面 | 平色 + 30% 平面反射 + 波纹 | 中 |
+| 阴影 | castShadow 投影多边形（建筑/树投在地面） | 无 | 中（观感大）|
+| 笔触 | ink wobble + grain filter、双色阶 mottling wash 填充 | 完美 CG 直线 + 平涂 | 中（观感大）|
+| 相机 | 命名视图（iso/cinematic/street/bird），开场 cinematic | 单 iso orbit + hash | 中 |
+| 图例/notes/credits | legend（icon+count+source+相机跳转）+ notes 对话框 + credits + 旗徽 | status 一行 | 中 |
+| 地标 | 每地手搭（图纸+照片，landmarks.js） | 参数化三类体块 | 大（逐地工作）|
+| 船 | 码头成排系泊 + 锚地 + 小码头几何 | 沿岸散点 | 小 |
+
+## P4 · 立面与屋顶词汇（用户问题 3，先做）
+
+- [ ] facade 类型系统 + 规则引擎：build 里 `styles.rules`（if type/use/name/
+  minLevels/nearStreet → set facade/roof/…）+ 单栋 overrides；先实现
+  house/painted/brick/stucco/timber/shophouse/office/plain 八种 shader 变体。
+- [ ] painted（Ligurian）细节：窄窗、painted surrounds + quoins（转角石）、
+  百叶开/合比例（shutterOpen）、louvred 百叶纹。
+- [ ] 阳台（some/all）：窗下栏杆带；cornices/trim：层线带 + 檐口线；
+  glazing bars 窗棂。
+- [ ] 店铺改 POI 驱动（named shop 才开）+ fascia 招牌文字（canvas texture，
+  OSM name）+ 雨棚条纹/深度参数。
+- [ ] 屋顶：读 OSM `roof:shape`；ridge long/short/street（street=平行最近道路）；
+  eaves 参数；平屋顶 parapet + 屋顶设备（水箱/空调块）；坡屋顶烟囱。
+- [ ] roofTex 程序纹理：kawara 垄 / pantile 波 / slate 带 / tiles 格 / copper 缝。
+- [ ] 著名建筑不裁切：prep 对 named/landmark 建筑跳过 clip（fetch margin 已够）。
+- [ ] 笔触与 wash：ink shell/边线逐顶点确定性 jitter（wobble ≈0.06m）；
+  toon/facade 填充加双尺度 value-noise mottling + grain（±3% 亮度）。
+
+## P5 · 地面与街道生活
+
+- [ ] 投影 castShadow：建筑/树/船沿太阳方向投在地面的扁平静影多边形
+  （合并 decal，纸色加深 12%），grounding 观感关键。
+- [ ] 铺装四式：slabs 错缝 / ishidatami / tiles / grid，用于步行区与广场
+  （shader 或 canvas texture 贴 ribbon）。
+- [ ] 路灯 instanced 沿路 auto；咖啡桌 + 遮阳伞在 cafe/bar/restaurant POI 前。
+- [ ] 行人/自行车/车：instanced 小体块沿 road polyline 移动（速度按种类），
+  taxi share、crowd 倍率、wet 时雨伞；?still=1 冻结。
+- [ ] 码头/栈桥几何（man_made=pier）+ 系船柱；船改码头成排系泊 + 锚地散点。
+
+## P6 · 氛围：季节、天气、水、相机、图例
+
+- [ ] 四季 + 天气：leaves blossom/autumn/evergreen/snow、wx petals/fluff/
+  rain（斜雨丝+伞）/snow、haze、grass 色调、水面 ice 平 sheet。
+- [ ] 树形 7 种 instanced 变体 + 物种规则（Portofino：伞松 + 柏柱）+
+  mix/share；照片补树 extra。
+- [ ] 水升级：岸边加深 wash + 亮水线（距岸距离 shader）；平面反射碎成
+  水平软带（band mask）；明暗两种波纹漂移。
+- [ ] 夜/节庆：occasion decor（灯笼/串灯）+ crowd；每条 season/occasion
+  note 必须带 source/url（schema 强制）。
+- [ ] 命名相机视图（iso/cinematic/street/bird）+ 开场 cinematic + 视图 chips；
+  控制台相机读数便于取视图。
+- [ ] legend/notes/credits 面板：icon+count+source+相机跳转；notes 对话框；
+  可选旗徽。
+
+## P7 · 逐地地标手搭与研究工作流
+
+- [ ] landmarks 模块：每地一个 JSON/JS override（参数化部件组合，依据图纸/
+  照片），build 加载；参数化三类体块保留为 fallback。
+- [ ] SKILL 研究清单：屋顶脊向/形状照片、著名广场真实铺装、底层用途、
+  行车侧、节庆日历；交付 notes 带来源。
+- [ ] 画廊页：多地点 demo 静态索引（保持单文件原则）。
+
+## 保持的优势（不回退）
+
+真深度缓冲（无画家排序伪影）、地形 draping、平面反射、合并几何性能预算、
+单文件离线、MIT 独立实现、?still=1 确定性导出。
+
 ## 非目标（保持项目边界）
 
 - 不做写实渲染、不做全球城市连续浏览、不做编辑器 UI——单文件单地块的插画

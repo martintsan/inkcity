@@ -61,7 +61,7 @@ gradientMap.needsUpdate = true;
 const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap });
 
 /* palette-role materials swap to the dusk palette on toggle */
-const duskSwap = [], duskUniforms = [];
+const duskSwap = [], duskUniforms = [], reflectors = [];
 function palMat(role, color) {
   const m = toon(color);
   const d = DATA.paletteDusk || {};
@@ -76,15 +76,16 @@ function palMat(role, color) {
  * All buildings merge into ONE geometry; per-building colours ride as vertex
  * attributes, so the whole village is a single draw call (+ one ink shell). */
 const FACADE_VS = `
-  attribute vec3 aWall, aShutter, aAwning; attribute float aShop;
-  varying vec3 vN, vWall, vShutter, vAwning; varying vec2 vUv; varying float vShop;
-  void main(){ vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vWall = aWall; vShutter = aShutter; vAwning = aAwning; vShop = aShop; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
+  attribute vec3 aWall, aShutter, aAwning; attribute float aShop, aSeed;
+  varying vec3 vN, vWall, vShutter, vAwning; varying vec2 vUv; varying float vShop, vSeed;
+  void main(){ vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vWall = aWall; vShutter = aShutter; vAwning = aAwning; vShop = aShop; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 const FACADE_FS = `
   precision highp float;
-  varying vec3 vN, vWall, vShutter, vAwning; varying vec2 vUv; varying float vShop;
+  varying vec3 vN, vWall, vShutter, vAwning; varying vec2 vUv; varying float vShop, vSeed;
   uniform vec3 glass, ink, lightDir;
   uniform float dusk;
   vec3 band(vec3 c, float d){ return d>0.25 ? c : (d>-0.15 ? c*0.82 : c*0.6); }
+  float hash(float n){ return fract(sin(n) * 43758.5453); }
   void main(){
     vec3 n = normalize(vN);
     float d = dot(n, normalize(lightDir));
@@ -94,13 +95,16 @@ const FACADE_FS = `
       float fv = fract(vUv.y);
       float fl = floor(vUv.y);
       if(fl < 0.5 && vShop > 0.5){
-        // ground-floor shopfront: big glass + awning band
-        if(fv>0.15 && fv<0.7 && fu>0.08 && fu<0.92) col = dusk>0.5 ? vec3(1.0,0.82,0.5) : band(glass, d);
+        // ground-floor shopfront: big glass + awning band; some shops stay dark
+        float hs = hash(floor(vUv.x) * 3.7 + vSeed * 91.0);
+        if(fv>0.15 && fv<0.7 && fu>0.08 && fu<0.92) col = dusk>0.5 ? (hs<0.55 ? mix(vec3(1.0,0.80,0.48), vec3(1.0,0.88,0.62), hs/0.55) : band(glass*0.45, d)) : band(glass, d);
         if(fv>0.72 && fv<0.9) col = band(vAwning, d);
       } else {
         bool win = fu>0.30 && fu<0.70 && fv>0.34 && fv<0.80;
         bool shut = (fu>0.14 && fu<0.30 || fu>0.70 && fu<0.86) && fv>0.34 && fv<0.80;
-        if(win) col = dusk>0.5 ? vec3(1.0,0.78,0.42) : band(glass, d);
+        // at dusk only some windows are lit, per window + per building
+        float h = hash(floor(vUv.x) + floor(vUv.y) * 57.0 + vSeed * 78.233);
+        if(win) col = dusk>0.5 ? (h<0.42 ? mix(vec3(1.0,0.72,0.35), vec3(1.0,0.85,0.55), h/0.42) : band(glass*0.45, d)) : band(glass, d);
         if(shut) col = band(vShutter, d);
         // fine ink frame + sill
         bool frame = (fu>0.285 && fu<0.30 || fu>0.70 && fu<0.715) && fv>0.32 && fv<0.82;
@@ -180,8 +184,9 @@ function wallGeometry(b, base = 0) {
   if (ringArea(ring) < 0) ring = ring.slice().reverse(); // always CCW: outward winding
   const n = ring.length;
   const levels = Math.max(1, b.levels), bayW = b.bayW || 3.8, H = b.height;
-  const pos = [], nor = [], uv = [], aw = [], as = [], aa = [], ash = [];
+  const pos = [], nor = [], uv = [], aw = [], as = [], aa = [], ash = [], asd = [];
   const cw = new THREE.Color(b.wall), cs = new THREE.Color(b.shutter), ca = new THREE.Color(b.awning);
+  const seed = (Math.abs(b.id) % 97) / 97;
   for (let i = 0; i < n; i++) {
     const a = ring[i], c = ring[(i + 1) % n];
     const dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy);
@@ -190,7 +195,7 @@ function wallGeometry(b, base = 0) {
     const nb = len < 2.2 ? 0 : Math.max(1, Math.round(len / bayW));
     const u0 = nb ? 0 : -1, u1 = nb ? nb : -1;
     const N = [nx, 0, ny];
-    const push = (x, y, z, u, v) => { pos.push(x, y, z); nor.push(...N); uv.push(u, v); aw.push(cw.r, cw.g, cw.b); as.push(cs.r, cs.g, cs.b); aa.push(ca.r, ca.g, ca.b); ash.push(b.shop ? 1 : 0); };
+    const push = (x, y, z, u, v) => { pos.push(x, y, z); nor.push(...N); uv.push(u, v); aw.push(cw.r, cw.g, cw.b); as.push(cs.r, cs.g, cs.b); aa.push(ca.r, ca.g, ca.b); ash.push(b.shop ? 1 : 0); asd.push(seed); };
     push(a[0], base - 2.5, a[1], u0, -1); push(a[0], base + H, a[1], u0, levels); push(c[0], base + H, c[1], u1, levels);
     push(a[0], base - 2.5, a[1], u0, -1); push(c[0], base + H, c[1], u1, levels); push(c[0], base - 2.5, c[1], u1, -1);
   }
@@ -202,6 +207,7 @@ function wallGeometry(b, base = 0) {
   g.setAttribute('aShutter', new THREE.Float32BufferAttribute(as, 3));
   g.setAttribute('aAwning', new THREE.Float32BufferAttribute(aa, 3));
   g.setAttribute('aShop', new THREE.Float32BufferAttribute(ash, 1));
+  g.setAttribute('aSeed', new THREE.Float32BufferAttribute(asd, 1));
   return g;
 }
 
@@ -266,6 +272,7 @@ for (const poly of DATA.water) {
       'gl_FragColor = vec4( mix( water, blendOverlay( base.rgb, color ), 0.3 ), 1.0 );');
   refl.rotation.x = -Math.PI / 2; refl.position.y = 0.125;
   scene.add(refl);
+  reflectors.push(refl);
 }
 /* lawns + wood floors, draped over the terrain as clipped grid cells */
 for (const l of DATA.lawns) {
@@ -610,6 +617,7 @@ function textSprite(text, { font = 'italic 52px Georgia, serif', color = '#2a262
   const w = text.length * mPerChar + (dot ? 4 : 0);
   sp.scale.set(w, w * cv.height / cv.width, 1);
   sp.renderOrder = 20;
+  sp.layers.set(1); // overlay layer: kept out of the water reflection
   return sp;
 }
 {
@@ -652,9 +660,14 @@ const gulls = [];
   for (let i = 0; i < 3; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.7, depthTest: false }));
     sp.scale.set(5, 2.5, 1); sp.renderOrder = 21;
+    sp.layers.set(1);
     scene.add(sp); gulls.push(sp);
   }
 }
+/* the reflection camera clones the main camera's layers; drop the overlay
+ * layer so labels and gulls never appear in the water */
+camera.layers.enable(1);
+for (const r of reflectors) r.getReflectionCamera(camera).layers.disable(1);
 
 /* ---- toolbar: PNG export, auto-rotate, labels; camera in the URL hash ---- */
 const $ = id => document.getElementById(id);

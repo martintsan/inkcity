@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1
+
+- Reflections no longer mirror the label/gull overlay layer (layer 1 excluded
+  from the Reflector's cloned camera).
+- Dusk lights only a share of windows (per-window hash + per-building seed,
+  ~42% lit with varied colour temperature; shopfronts separate) instead of all.
+- ROADMAP v2: rendered-detail gap analysis and P4–P7 plan: facade/roof vocabulary, street life & shadows,
+  seasons/weather/water/cameras/legend, per-place landmark craft.
+
 ## 0.3.0
 
 - **P3 engineering**: geometry extracted to `scripts/geo.mjs` with unit tests
