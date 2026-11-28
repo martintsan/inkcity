@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- P5 slice 1 — paving patterns on footways/squares (slabs running bond,
+  ishidatami, tiles, grid; Portofino piazzetta gets 0.7 m slabs); instanced
+  street lamps every ~18 m alternating sides (heads warm at dusk); instanced
+  cafe tables + umbrellas + chairs in front of mapped cafes/bars/restaurants.
+- URL hash gains a camera target (`&t=x,z`) so views can aim at a street corner
+  (prerequisite for P6 named views).
+- Degenerate street edges (len < 2 m) no longer produce signs/cafe spots.
+
 ## 0.4.0
 
 - P4 slice 1 — painted Ligurian facades: narrow windows with painted surrounds,

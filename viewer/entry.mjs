@@ -435,6 +435,23 @@ for (const l of DATA.lawns) {
     }
   }
   const roadMats = { motor: palMat('road', motorCol), walk: palMat('walk', walkCol) };
+  // paving patterns on footways/squares: slabs running bond, ishidatami, tiles, grid
+  {
+    const pav = DATA.paving || { style: 'tiles', size: 0.6, colour: '#c6baa7' };
+    const sz = pav.style === 'ishidatami' ? 0.45 : (pav.size || 0.6);
+    const l = pav.style === 'ishidatami' ? 2.4 : pav.style === 'slabs' ? sz * 2.2 : sz;
+    const stag = pav.style === 'grid' ? 0 : l / 2;
+    const jc = new THREE.Color(pav.colour || '#c6baa7');
+    const strength = pav.style === 'grid' ? 0.35 : 0.55;
+    const glsl = `vec2 pp = vWp.xz;
+float row = floor(pp.y / ${sz.toFixed(3)});
+float xx = pp.x + mod(row, 2.0) * ${stag.toFixed(3)};
+vec2 ff = vec2(fract(xx / ${l.toFixed(3)}), fract(pp.y / ${sz.toFixed(3)}));
+float j = max(step(ff.x, 0.07), step(ff.y, 0.09));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed(3)}, ${jc.b.toFixed(3)}), j * ${strength});`;
+    const prev = roadMats.walk.onBeforeCompile;
+    roadMats.walk.onBeforeCompile = (sh) => { prev(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + glsl); };
+  }
   for (const kind of ['motor', 'walk']) {
     if (!roadPos[kind].length) continue;
     const g = new THREE.BufferGeometry();
@@ -452,6 +469,79 @@ for (const l of DATA.lawns) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(treadPos, 3));
     scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.3, side: THREE.DoubleSide })));
+  }
+}
+
+/* ---- street lamps: instanced poles + heads along the streets ------------ */
+{
+  const lamp = DATA.lamp || {};
+  const H = lamp.height || 4.6;
+  const spots = [];
+  for (const r of DATA.roads || []) {
+    if (r.kind === 'steps') continue;
+    let acc = 0, side = 1;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const a = r.pts[i], b = r.pts[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d < 1e-6) continue;
+      const ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
+      for (let t = 18 - acc; t < d; t += 18) {
+        spots.push([a[0] + ux * t - uy * side * (r.w / 2 + 0.7), a[1] + uy * t + ux * side * (r.w / 2 + 0.7)]);
+        side = -side;
+      }
+      acc = (acc + d) % 18;
+    }
+  }
+  if (spots.length) {
+    const dummy = new THREE.Object3D();
+    const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.09, 1, 6), toon(lamp.colour || '#5d6b66'), spots.length);
+    const headMat = new THREE.MeshBasicMaterial({ color: lamp.head || '#f3e7c4' });
+    duskSwap.push({ m: headMat, day: new THREE.Color(lamp.head || '#f3e7c4'), dusk: new THREE.Color('#ffd98a') });
+    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), headMat, spots.length);
+    spots.forEach(([x, y], i) => {
+      const g = elevAt(x, y);
+      dummy.rotation.set(0, 0, 0);
+      dummy.position.set(x, g + H / 2, y); dummy.scale.set(1, H, 1); dummy.updateMatrix();
+      poles.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, g + H + 0.15, y); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      heads.setMatrixAt(i, dummy.matrix);
+    });
+    scene.add(poles); scene.add(heads);
+  }
+}
+
+/* ---- cafe tables + umbrellas in front of mapped cafes/bars -------------- */
+{
+  const cfg = DATA.cafesCfg || {};
+  const umb = cfg.umbrellas || ['#f3efe4', '#2f5f8a'];
+  const tables = [];
+  for (const c of DATA.cafes || []) {
+    const n = Math.min(3, Math.max(1, Math.floor(c.len / 4)));
+    for (let k = 0; k < n; k++) {
+      const t = ((k + 0.5) / n - 0.5) * c.len * 0.7;
+      tables.push([c.x - c.ny * t + c.nx * 2.0, c.y + c.nx * t + c.ny * 2.0, tables.length % umb.length, -c.ny, c.nx]);
+    }
+  }
+  if (tables.length) {
+    const dummy = new THREE.Object3D();
+    const tops = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.55, 0.07, 10), toon(cfg.table || '#f1ece0'), tables.length);
+    const legs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 0.75, 6), toon('#8a6f55'), tables.length);
+    const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(1.15, 0.55, 8), toon(0xffffff), tables.length);
+    const upoles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6), toon('#8a6f55'), tables.length);
+    const chairs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.45, 0.4), toon(cfg.chair || '#8a6f55'), tables.length * 2);
+    const col = new THREE.Color();
+    tables.forEach(([x, y, ci, tx, ty], i) => {
+      const g = elevAt(x, y);
+      dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+      dummy.position.set(x, g + 0.75, y); dummy.updateMatrix(); tops.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, g + 0.375, y); dummy.updateMatrix(); legs.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x, g + 2.15, y); dummy.updateMatrix(); cones.setMatrixAt(i, dummy.matrix);
+      cones.setColorAt(i, col.set(umb[ci]));
+      dummy.position.set(x, g + 1.05, y); dummy.updateMatrix(); upoles.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(x + tx * 0.85, g + 0.225, y + ty * 0.85); dummy.updateMatrix(); chairs.setMatrixAt(i * 2, dummy.matrix);
+      dummy.position.set(x - tx * 0.85, g + 0.225, y - ty * 0.85); dummy.updateMatrix(); chairs.setMatrixAt(i * 2 + 1, dummy.matrix);
+    });
+    cones.instanceColor.needsUpdate = true;
+    scene.add(tops); scene.add(legs); scene.add(cones); scene.add(upoles); scene.add(chairs);
   }
 }
 
@@ -919,8 +1009,9 @@ function applyDusk(on) {
 $('b-dusk').addEventListener('click', () => applyDusk(!dusk));
 if (new URLSearchParams(location.search).has('dusk')) applyDusk(true);
 function writeHash() {
-  const p = camera.position;
-  history.replaceState(null, '', `#p=${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}&z=${camera.zoom.toFixed(2)}`);
+  const p = camera.position, t = controls.target;
+  const ts = (Math.abs(t.x) > 0.1 || Math.abs(t.z) > 0.1) ? `&t=${t.x.toFixed(1)},${t.z.toFixed(1)}` : '';
+  history.replaceState(null, '', `#p=${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}&z=${camera.zoom.toFixed(2)}${ts}`);
 }
 controls.addEventListener('end', writeHash);
 {
@@ -930,6 +1021,8 @@ controls.addEventListener('end', writeHash);
     if ([x, y, z].every(Number.isFinite)) camera.position.set(x, y, z);
     const z2 = parseFloat(m[2]);
     if (Number.isFinite(z2) && z2 > 0) { camera.zoom = z2; camera.updateProjectionMatrix(); }
+    const mt = location.hash.match(/t=([-0-9.]+),([-0-9.]+)/);
+    if (mt) { const tx = +mt[1], tz = +mt[2]; if (Number.isFinite(tx) && Number.isFinite(tz)) controls.target.set(tx, elevAt(tx, tz), tz); }
   }
 }
 

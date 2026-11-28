@@ -28,6 +28,28 @@ const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCo
 const pick = (arr, id) => Array.isArray(arr) ? arr[hash(id) % arr.length] : arr;
 
 const signs = [];
+const cafes = [];
+const streetEdge = (b) => {
+  let best = null;
+  for (const r of scene.roads || []) for (let i = 0; i < r.pts.length - 1; i++) {
+    const a = r.pts[i], c2 = r.pts[i + 1];
+    const d = Math.hypot((a[0] + c2[0]) / 2 - b.obb.c[0], (a[1] + c2[1]) / 2 - b.obb.c[1]);
+    if (!best || d < best.d) best = { d, mx: (a[0] + c2[0]) / 2, my: (a[1] + c2[1]) / 2 };
+  }
+  if (!best) return null;
+  let be = null;
+  for (let i = 0; i < b.ring.length; i++) {
+    const p = b.ring[i], q = b.ring[(i + 1) % b.ring.length];
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    const d = Math.hypot(mx - best.mx, my - best.my);
+    if (!be || d < be.d) be = { d, mx, my, dx: q[0] - p[0], dy: q[1] - p[1] };
+  }
+  const len = Math.hypot(be.dx, be.dy) || 1;
+  let sa = 0;
+  for (let i = 0; i < b.ring.length; i++) { const p = b.ring[i], q = b.ring[(i + 1) % b.ring.length]; sa += p[0] * q[1] - q[0] * p[1]; }
+  const sgn = sa >= 0 ? 1 : -1;
+  return { mx: be.mx, my: be.my, nx: sgn * be.dy / len, ny: -sgn * be.dx / len, len };
+};
 const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(b => {
   const lv = b.lv || style.levels || 4;
   const floor = style.floor || level;
@@ -61,27 +83,12 @@ const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(
     : /lighthouse/.test(b.type) || b.man_made === 'lighthouse' ? 'tower'
     : /tower/.test(b.type) ? 'tower' : null;
   if (b.shopName && signs.length < 60) {
-    // fascia sign on the ring edge facing the nearest street
-    let best = null;
-    for (const r of scene.roads || []) for (let i = 0; i < r.pts.length - 1; i++) {
-      const a = r.pts[i], c2 = r.pts[i + 1];
-      const d = Math.hypot((a[0] + c2[0]) / 2 - b.obb.c[0], (a[1] + c2[1]) / 2 - b.obb.c[1]);
-      if (!best || d < best.d) best = { d, mx: (a[0] + c2[0]) / 2, my: (a[1] + c2[1]) / 2 };
-    }
-    if (best) {
-      let be = null;
-      for (let i = 0; i < b.ring.length; i++) {
-        const p = b.ring[i], q = b.ring[(i + 1) % b.ring.length];
-        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
-        const d = Math.hypot(mx - best.mx, my - best.my);
-        if (!be || d < be.d) be = { d, mx, my, dx: q[0] - p[0], dy: q[1] - p[1] };
-      }
-      const len = Math.hypot(be.dx, be.dy) || 1;
-      let sa = 0;
-      for (let i = 0; i < b.ring.length; i++) { const p = b.ring[i], q = b.ring[(i + 1) % b.ring.length]; sa += p[0] * q[1] - q[0] * p[1]; }
-      const sgn = sa >= 0 ? 1 : -1;
-      signs.push({ x: +be.mx.toFixed(2), y: +be.my.toFixed(2), nx: +(sgn * be.dy / len).toFixed(3), ny: +(-sgn * be.dx / len).toFixed(3), text: b.shopName, fh: +(height / lv).toFixed(2), col: pick(style.fascias || ['#526e75', '#9f6554'], b.id + 'f') });
-    }
+    const e = streetEdge(b);
+    if (e && e.len >= 2) signs.push({ x: +e.mx.toFixed(2), y: +e.my.toFixed(2), nx: +e.nx.toFixed(3), ny: +e.ny.toFixed(3), text: b.shopName, fh: +(height / lv).toFixed(2), col: pick(style.fascias || ['#526e75', '#9f6554'], b.id + 'f') });
+  }
+  if (b.cafe && cafes.length < 40) {
+    const e = streetEdge(b);
+    if (e && e.len >= 2) cafes.push({ x: +e.mx.toFixed(2), y: +e.my.toFixed(2), nx: +e.nx.toFixed(3), ny: +e.ny.toFixed(3), len: +e.len.toFixed(2) });
   }
   return {
     id: b.id, ring: b.ring, obb: b.obb, landmark,
@@ -121,6 +128,10 @@ const render = {
   boats: scene.boats || [],
   pois: scene.pois || [],
   signs,
+  cafes,
+  paving: style.paving || { style: 'tiles', size: 0.6, colour: '#c6baa7' },
+  lamp: style.lamp || {},
+  cafesCfg: style.cafes || {},
   elev: scene.elev || null,
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });

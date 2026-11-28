@@ -174,9 +174,11 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [x] 投影 castShadow：建筑/树/船沿太阳方向投在地面的扁平静影多边形
   （合并 decal，半透明深色 16%；MultiplyBlending 在透明 canvas 下表现异常，弃），
   grounding 观感关键。
-- [ ] 铺装四式：slabs 错缝 / ishidatami / tiles / grid，用于步行区与广场
-  （shader 或 canvas texture 贴 ribbon）。
-- [ ] 路灯 instanced 沿路 auto；咖啡桌 + 遮阳伞在 cafe/bar/restaurant POI 前。
+- [x] 铺装四式：slabs 错缝 / ishidatami / tiles / grid，用于步行区与广场
+  （walk ribbon shader，world-xz 错缝接缝；Portofino piazzetta 用 slabs 0.7m）。
+- [x] 路灯 instanced 沿路 auto（18m 间隔交替两侧，dusk 灯头暖黄）；
+  咖啡桌 + 遮阳伞 + 椅在 cafe/bar/restaurant POI 前（instanced，伞色 per-instance）。
+  验证：debug 集中摆放截图确认；真实落点贴街面窄隙，多视角被建筑/树遮挡属正常。
 - [ ] 行人/自行车/车：instanced 小体块沿 road polyline 移动（速度按种类），
   taxi share、crowd 倍率、wet 时雨伞；?still=1 冻结。
 - [ ] 码头/栈桥几何（man_made=pier）+ 系船柱；船改码头成排系泊 + 锚地散点。
@@ -191,6 +193,7 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
   水平软带（band mask）；明暗两种波纹漂移。
 - [ ] 夜/节庆：occasion decor（灯笼/串灯）+ crowd；每条 season/occasion
   note 必须带 source/url（schema 强制）。
+- [x] 命名相机视图的前置：URL hash 支持 target（`&t=x,z`），writeHash 同步。
 - [ ] 命名相机视图（iso/cinematic/street/bird）+ 开场 cinematic + 视图 chips；
   控制台相机读数便于取视图。
 - [ ] legend/notes/credits 面板：icon+count+source+相机跳转；notes 对话框；
