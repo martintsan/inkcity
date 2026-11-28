@@ -22,7 +22,9 @@ skill's folder (`SKILL_DIR`); keep work in the user's project, e.g. `work/`.
 
 ## Setup (once)
 
-- Node 20+ (tested on 22). `npm install` here (three + esbuild).
+- Node 20+ (tested on 22). `npm install` here (three + esbuild + pngjs).
+- `npm test` runs the geometry unit tests and a prep end-to-end regression on a
+  synthetic fixture — no network needed.
 - Network to openstreetmap.org (Nominatim + Overpass) for the fetch. Sandboxed
   agents: ask the user to allow network, or to run `fetch.mjs` and hand you the JSON.
 - Google Chrome / Chromium optional, only for the check screenshot.
@@ -102,6 +104,7 @@ commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep th
 
 ## Files
 
+- `scripts/geo.mjs` — pure geometry (centroid, obb, clips, coastline→sea), unit-tested.
 - `scripts/fetch.mjs` — Nominatim + Overpass → `work/osm.json`.
 - `scripts/terrain.mjs` — AWS elevation tiles → `work/elev.json` metre grid.
 - `scripts/prep.mjs` — OSM → scene (footprints, coastline→sea, streets, woods, trees, boats), clipped to the plot.

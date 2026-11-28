@@ -7,11 +7,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const DATA = window.__DATA__;
 const INK = 0x231e16;
 const PAPER = DATA.palette.ground;
 const STILL = new URLSearchParams(location.search).has('still'); // frozen time for deterministic exports
+let statsDone = false;
 
 /* elevation grid (scripts/terrain.mjs); flat when absent */
 const ELEV = DATA.elev || null;
@@ -59,7 +61,7 @@ gradientMap.needsUpdate = true;
 const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap });
 
 /* palette-role materials swap to the dusk palette on toggle */
-const duskSwap = [], facadeMats = [], duskUniforms = [];
+const duskSwap = [], duskUniforms = [];
 function palMat(role, color) {
   const m = toon(color);
   const d = DATA.paletteDusk || {};
@@ -70,33 +72,36 @@ function palMat(role, color) {
 
 /* Procedural facade: 3-band toon walls + window grids, shutters and a ground-floor
  * shopfront. Walls are built one quad per footprint edge with uv.x = bay index
- * along that edge, so windows align per face and are never cut at corners. */
+ * along that edge, so windows align per face and are never cut at corners.
+ * All buildings merge into ONE geometry; per-building colours ride as vertex
+ * attributes, so the whole village is a single draw call (+ one ink shell). */
 const FACADE_VS = `
-  varying vec3 vN; varying vec2 vUv;
-  void main(){ vN = normalize(mat3(modelMatrix) * normal); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
+  attribute vec3 aWall, aShutter, aAwning; attribute float aShop;
+  varying vec3 vN, vWall, vShutter, vAwning; varying vec2 vUv; varying float vShop;
+  void main(){ vN = normalize(mat3(modelMatrix) * normal); vUv = uv; vWall = aWall; vShutter = aShutter; vAwning = aAwning; vShop = aShop; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 const FACADE_FS = `
   precision highp float;
-  varying vec3 vN; varying vec2 vUv;
-  uniform vec3 wall, shutter, awning, glass, ink, lightDir;
-  uniform float shop, dusk;
+  varying vec3 vN, vWall, vShutter, vAwning; varying vec2 vUv; varying float vShop;
+  uniform vec3 glass, ink, lightDir;
+  uniform float dusk;
   vec3 band(vec3 c, float d){ return d>0.25 ? c : (d>-0.15 ? c*0.82 : c*0.6); }
   void main(){
     vec3 n = normalize(vN);
     float d = dot(n, normalize(lightDir));
-    vec3 col = band(wall, d);
+    vec3 col = band(vWall, d);
     if(abs(n.y) < 0.5){
       float fu = fract(vUv.x);
       float fv = fract(vUv.y);
       float fl = floor(vUv.y);
-      if(fl < 0.5 && shop > 0.5){
+      if(fl < 0.5 && vShop > 0.5){
         // ground-floor shopfront: big glass + awning band
         if(fv>0.15 && fv<0.7 && fu>0.08 && fu<0.92) col = dusk>0.5 ? vec3(1.0,0.82,0.5) : band(glass, d);
-        if(fv>0.72 && fv<0.9) col = band(awning, d);
+        if(fv>0.72 && fv<0.9) col = band(vAwning, d);
       } else {
         bool win = fu>0.30 && fu<0.70 && fv>0.34 && fv<0.80;
         bool shut = (fu>0.14 && fu<0.30 || fu>0.70 && fu<0.86) && fv>0.34 && fv<0.80;
         if(win) col = dusk>0.5 ? vec3(1.0,0.78,0.42) : band(glass, d);
-        if(shut) col = band(shutter, d);
+        if(shut) col = band(vShutter, d);
         // fine ink frame + sill
         bool frame = (fu>0.285 && fu<0.30 || fu>0.70 && fu<0.715) && fv>0.32 && fv<0.82;
         bool sill = fu>0.28 && fu<0.72 && fv>0.32 && fv<0.345;
@@ -106,30 +111,25 @@ const FACADE_FS = `
     }
     gl_FragColor = vec4(col, 1.0);
   }`;
-function facadeMat(b) {
-  const mat = new THREE.ShaderMaterial({
-    vertexShader: FACADE_VS, fragmentShader: FACADE_FS,
-    uniforms: {
-      wall: { value: new THREE.Color(b.wall) }, shutter: { value: new THREE.Color(b.shutter) },
-      awning: { value: new THREE.Color(b.awning) }, glass: { value: new THREE.Color(0x3a4a5a) },
-      ink: { value: new THREE.Color(INK) }, lightDir: { value: new THREE.Vector3(0.5, 0.8, 0.35) },
-      shop: { value: b.shop ? 1 : 0 }, dusk: { value: 0 },
-    },
-  });
-  facadeMats.push(mat);
-  return mat;
-}
+const facadeMaterial = new THREE.ShaderMaterial({
+  vertexShader: FACADE_VS, fragmentShader: FACADE_FS,
+  uniforms: {
+    glass: { value: new THREE.Color(0x3a4a5a) }, ink: { value: new THREE.Color(INK) },
+    lightDir: { value: new THREE.Vector3(0.5, 0.8, 0.35) }, dusk: { value: 0 },
+  },
+});
 
 /* ink outline: back-face shell pushed along normals (crisp silhouette + edges) */
-function outline(mesh, thickness = 0.18) {
+function shellFor(geo, thickness) {
   const mat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>\ntransformed += normal * ${thickness.toFixed(3)};`);
   };
-  const shell = new THREE.Mesh(mesh.geometry, mat);
-  shell.position.copy(mesh.position); shell.rotation.copy(mesh.rotation); shell.scale.copy(mesh.scale);
-  mesh.add(shell); shell.position.set(0, 0, 0); shell.rotation.set(0, 0, 0); shell.scale.set(1, 1, 1);
+  return new THREE.Mesh(geo, mat);
+}
+function outline(mesh, thickness = 0.18) {
+  mesh.add(shellFor(mesh.geometry, thickness));
   return mesh;
 }
 
@@ -180,7 +180,8 @@ function wallGeometry(b, base = 0) {
   if (ringArea(ring) < 0) ring = ring.slice().reverse(); // always CCW: outward winding
   const n = ring.length;
   const levels = Math.max(1, b.levels), bayW = b.bayW || 3.8, H = b.height;
-  const pos = [], nor = [], uv = [];
+  const pos = [], nor = [], uv = [], aw = [], as = [], aa = [], ash = [];
+  const cw = new THREE.Color(b.wall), cs = new THREE.Color(b.shutter), ca = new THREE.Color(b.awning);
   for (let i = 0; i < n; i++) {
     const a = ring[i], c = ring[(i + 1) % n];
     const dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy);
@@ -189,7 +190,7 @@ function wallGeometry(b, base = 0) {
     const nb = len < 2.2 ? 0 : Math.max(1, Math.round(len / bayW));
     const u0 = nb ? 0 : -1, u1 = nb ? nb : -1;
     const N = [nx, 0, ny];
-    const push = (x, y, z, u, v) => { pos.push(x, y, z); nor.push(...N); uv.push(u, v); };
+    const push = (x, y, z, u, v) => { pos.push(x, y, z); nor.push(...N); uv.push(u, v); aw.push(cw.r, cw.g, cw.b); as.push(cs.r, cs.g, cs.b); aa.push(ca.r, ca.g, ca.b); ash.push(b.shop ? 1 : 0); };
     push(a[0], base - 2.5, a[1], u0, -1); push(a[0], base + H, a[1], u0, levels); push(c[0], base + H, c[1], u1, levels);
     push(a[0], base - 2.5, a[1], u0, -1); push(c[0], base + H, c[1], u1, levels); push(c[0], base - 2.5, c[1], u1, -1);
   }
@@ -197,6 +198,10 @@ function wallGeometry(b, base = 0) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aWall', new THREE.Float32BufferAttribute(aw, 3));
+  g.setAttribute('aShutter', new THREE.Float32BufferAttribute(as, 3));
+  g.setAttribute('aAwning', new THREE.Float32BufferAttribute(aa, 3));
+  g.setAttribute('aShop', new THREE.Float32BufferAttribute(ash, 1));
   return g;
 }
 
@@ -290,7 +295,8 @@ for (const l of DATA.lawns) {
   const inkLine = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.45 });
   const walkCol = new THREE.Color(DATA.palette.pavement).multiplyScalar(0.9);
   const motorCol = new THREE.Color(DATA.palette.road);
-  const ribbon = (pts, w, yAt, mat) => {
+  const roadPos = { motor: [], walk: [] }, roadNor = { motor: [], walk: [] }, linePos = [], treadPos = [];
+  const ribbon = (pts, w, yAt, kind) => {
     const yOf = p => typeof yAt === 'function' ? yAt(p) : yAt;
     const n = pts.length; if (n < 2) return;
     const L = [], R = [];
@@ -309,19 +315,13 @@ for (const l of DATA.lawns) {
       L.push([p[0] + nx * s, p[1] + ny * s]);
       R.push([p[0] - nx * s, p[1] - ny * s]);
     }
-    const pos = [], nor = [];
+    const pos = roadPos[kind], nor = roadNor[kind];
     for (let i = 0; i < n - 1; i++) {
       const q = [L[i], L[i + 1], R[i + 1], R[i]];
       for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(q[k][0], yOf(q[k]), q[k][1]); nor.push(0, 1, 0); }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    const m = new THREE.Mesh(g, mat); m.material.side = THREE.DoubleSide;
-    scene.add(m);
-    for (const edge of [L, R]) {
-      const lg = new THREE.BufferGeometry().setFromPoints(edge.map(p => new THREE.Vector3(p[0], yOf(p) + 0.01, p[1])));
-      scene.add(new THREE.Line(lg, inkLine));
+    for (const edge of [L, R]) for (let i = 0; i < edge.length - 1; i++) {
+      linePos.push(edge[i][0], yOf(edge[i]) + 0.01, edge[i][1], edge[i + 1][0], yOf(edge[i + 1]) + 0.01, edge[i + 1][1]);
     }
   };
   const densify = (pts, max = 4) => {
@@ -334,11 +334,9 @@ for (const l of DATA.lawns) {
     return out;
   };
   for (const r of DATA.roads || []) {
-    const col = r.kind === 'motor' ? motorCol : walkCol;
-    ribbon(densify(r.pts), r.w, p => elevAt(p[0], p[1]) + 0.035, palMat(r.kind === 'motor' ? 'road' : 'walk', col));
+    ribbon(densify(r.pts), r.w, p => elevAt(p[0], p[1]) + 0.035, r.kind === 'motor' ? 'motor' : 'walk');
     if (r.kind === 'steps') {
       // tread marks across the flight every ~1.1 m
-      const tread = new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
       let acc = 0;
       for (let i = 0; i < r.pts.length - 1; i++) {
         const a = r.pts[i], b = r.pts[i + 1];
@@ -346,15 +344,31 @@ for (const l of DATA.lawns) {
         const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
         for (let t = 1.1 - acc; t < len; t += 1.1) {
           const cx = a[0] + ux * t, cy = a[1] + uy * t, hw = r.w / 2;
-          const g = new THREE.BufferGeometry();
           const q = [[cx + nx * hw - ux * 0.09, cy + ny * hw - uy * 0.09], [cx + nx * hw + ux * 0.09, cy + ny * hw + uy * 0.09], [cx - nx * hw + ux * 0.09, cy - ny * hw + uy * 0.09], [cx - nx * hw - ux * 0.09, cy - ny * hw - uy * 0.09]];
-          const pos = []; for (const k of [0, 1, 2, 0, 2, 3]) pos.push(q[k][0], elevAt(q[k][0], q[k][1]) + 0.05, q[k][1]);
-          g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-          scene.add(new THREE.Mesh(g, tread));
+          for (const k of [0, 1, 2, 0, 2, 3]) treadPos.push(q[k][0], elevAt(q[k][0], q[k][1]) + 0.05, q[k][1]);
         }
         acc = (acc + len) % 1.1;
       }
     }
+  }
+  const roadMats = { motor: palMat('road', motorCol), walk: palMat('walk', walkCol) };
+  for (const kind of ['motor', 'walk']) {
+    if (!roadPos[kind].length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(roadPos[kind], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(roadNor[kind], 3));
+    const m = new THREE.Mesh(g, roadMats[kind]); m.material.side = THREE.DoubleSide;
+    scene.add(m);
+  }
+  if (linePos.length) {
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+    scene.add(new THREE.LineSegments(lg, inkLine));
+  }
+  if (treadPos.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(treadPos, 3));
+    scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.3, side: THREE.DoubleSide })));
   }
 }
 
@@ -410,15 +424,17 @@ function lighthouse(b, base) {
 
 /* ---- buildings ---------------------------------------------------------- */
 const roofMat = (c) => toon(c);
+const wallGeos = [], roofGeos = [], roofByColor = new Map(), capByColor = new Map();
 for (const b of DATA.buildings) {
   const base = b.ring.reduce((s, p) => s + elevAt(p[0], p[1]), 0) / b.ring.length;
   if (b.landmark === 'tower') { lighthouse(b, base); continue; }
-  const wall = new THREE.Mesh(wallGeometry(b, base), facadeMat(b));
-  scene.add(outline(wall, 0.16));
-  // top cap (visible on flat roofs; hidden under pitched ones)
-  const cap = new THREE.Mesh(new THREE.ShapeGeometry(footprintShape(b.ring)), toon(b.roof.type === 'flat' ? b.roof.color : b.wall));
-  cap.rotation.x = -Math.PI / 2; cap.position.y = base + b.height;
-  scene.add(cap);
+  wallGeos.push(wallGeometry(b, base));
+  // top cap (visible on flat roofs; hidden under pitched ones), merged by colour
+  const capColor = b.roof.type === 'flat' ? b.roof.color : b.wall;
+  const cap = new THREE.ShapeGeometry(footprintShape(b.ring));
+  cap.rotateX(-Math.PI / 2); cap.translate(0, base + b.height, 0);
+  if (!capByColor.has(capColor)) capByColor.set(capColor, []);
+  capByColor.get(capColor).push(cap);
   if (b.landmark === 'castle') { battlements(b, base); continue; }
 
   // roof: gabled/hipped prism when the footprint is near-rectangular; otherwise
@@ -466,11 +482,24 @@ for (const b of DATA.buildings) {
     pos.forEach((v, i) => { arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; });
     rg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     rg.computeVertexNormals();
-    const roof = new THREE.Mesh(rg, roofMat(b.roof.color));
-    roof.material.side = THREE.DoubleSide;
-    scene.add(outline(roof, 0.14));
+    if (!roofByColor.has(b.roof.color)) roofByColor.set(b.roof.color, []);
+    roofByColor.get(b.roof.color).push(rg);
+    roofGeos.push(rg);
   }
   if (b.landmark === 'church') campanile(b, base);
+}
+/* merged static geometry: one facade draw call + one ink shell for all walls */
+{
+  const walls = mergeGeometries(wallGeos);
+  scene.add(new THREE.Mesh(walls, facadeMaterial));
+  scene.add(shellFor(walls, 0.16));
+  for (const [c, geos] of roofByColor) {
+    const m = new THREE.Mesh(mergeGeometries(geos), roofMat(c));
+    m.material.side = THREE.DoubleSide;
+    scene.add(m);
+  }
+  for (const [c, geos] of capByColor) scene.add(new THREE.Mesh(mergeGeometries(geos), toon(c)));
+  if (roofGeos.length) scene.add(shellFor(mergeGeometries(roofGeos), 0.14));
 }
 
 /* ---- trees: illustrated crowns (flat blobs) + trunk --------------------- */
@@ -503,31 +532,48 @@ for (const b of DATA.buildings) {
   scene.add(crowns); scene.add(trunks);
 }
 
-/* ---- boats: hull + cabin, moored along the quay (they bob) -------------- */
-const boatGroups = [];
+/* ---- boats: instanced hulls + cabins, moored along the quay (they bob) --- */
+let boatTick = () => {};
 {
   const hulls = [0xf3efe4, 0x2f5f8a, 0xb8483b, 0x3f6e9a, 0xe8e2d0];
-  for (const b of DATA.boats) {
-    const L = b.l || 7, W = L * 0.3;
-    const g = new THREE.Group();
-    g.position.set(b.x, 0, b.y); g.rotation.y = -(b.a || 0);
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(L, 0.7, W), toon(hulls[(b.k || 0) % hulls.length]));
-    hull.position.set(0, 0.45, 0);
-    g.add(outline(hull, 0.1));
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(L * 0.3, 0.7, W * 0.7), toon(0xf6f3ea));
-    cab.position.set(-L * 0.15, 1.0, 0);
-    g.add(cab);
-    scene.add(g);
-    boatGroups.push(g);
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const dummy = new THREE.Object3D();
+  const lists = hulls.map(() => []);
+  DATA.boats.forEach((b, i) => lists[(b.k || 0) % hulls.length].push({ b, i }));
+  const ims = [], entries = [];
+  lists.forEach((list, ci) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(unit, toon(hulls[ci]), list.length);
+    list.forEach((e, k) => entries.push({ im, k, ...e, part: 'hull' }));
+    ims.push(im); scene.add(im);
+  });
+  if (DATA.boats.length) {
+    const cabIm = new THREE.InstancedMesh(unit, toon(0xf6f3ea), DATA.boats.length);
+    DATA.boats.forEach((b, i) => entries.push({ im: cabIm, k: i, b, i, part: 'cab' }));
+    ims.push(cabIm); scene.add(cabIm);
   }
+  boatTick = t => {
+    for (const e of entries) {
+      const L = e.b.l || 7, W = L * 0.3, a = e.b.a || 0;
+      const bob = Math.sin(t * 1.2 + e.i * 1.3) * 0.07;
+      dummy.rotation.set(0, -a, Math.sin(t * 0.9 + e.i) * 0.02);
+      if (e.part === 'hull') { dummy.position.set(e.b.x, 0.45 + bob, e.b.y); dummy.scale.set(L, 0.7, W); }
+      else { dummy.position.set(e.b.x - Math.cos(a) * L * 0.15, 1.0 + bob, e.b.y + Math.sin(a) * L * 0.15); dummy.scale.set(L * 0.3, 0.7, W * 0.7); }
+      dummy.updateMatrix();
+      e.im.setMatrixAt(e.k, dummy.matrix);
+    }
+    for (const im of ims) im.instanceMatrix.needsUpdate = true;
+  };
+  boatTick(0);
 }
 
-/* ---- water ripples: a few light streaks (they drift) -------------------- */
-const rippleMeshes = [];
+/* ---- water ripples: a few light streaks (the layer drifts) -------------- */
+let rippleMesh = null;
 {
   const rip = toon(0x9fd6dd); rip.side = THREE.DoubleSide;
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const geos = [];
   for (const poly of DATA.water) {
     const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -535,13 +581,12 @@ const rippleMeshes = [];
       const w = 3 + rnd() * 7;
       const p = [x0 + rnd() * (x1 - x0), y0 + rnd() * (y1 - y0)];
       if (!inPoly(p, poly)) continue; // ripples stay in the water
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.35), rip);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(p[0], 0.16, p[1]);
-      scene.add(m);
-      rippleMeshes.push({ m, x0: p[0] });
+      const g = new THREE.PlaneGeometry(w, 0.35);
+      g.rotateX(-Math.PI / 2); g.translate(p[0], 0.16, p[1]);
+      geos.push(g);
     }
   }
+  if (geos.length) { rippleMesh = new THREE.Mesh(mergeGeometries(geos), rip); scene.add(rippleMesh); }
 }
 
 /* ---- labels: street names + landmark markers (canvas sprites) ----------- */
@@ -613,6 +658,27 @@ const gulls = [];
 
 /* ---- toolbar: PNG export, auto-rotate, labels; camera in the URL hash ---- */
 const $ = id => document.getElementById(id);
+/* page chrome i18n (?lang=zh) */
+const LANG = new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh' : 'en';
+const T = {
+  en: { region: 'Ink City · from OpenStreetMap', hint: 'drag to turn · scroll to zoom',
+    foot1: 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Ink City engine: MIT.',
+    foot2: 'self-contained · opens from disk', png: '⤓ PNG', spin: '↻ spin', labels: 'Aa labels', dusk: '☾ dusk',
+    status: (b, t, s) => `${b} buildings · ${t} trees · ${s} m plot` },
+  zh: { region: 'Ink City · 来自 OpenStreetMap', hint: '拖动旋转 · 滚轮缩放',
+    foot1: '地图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 贡献者（ODbL）。Ink City 引擎：MIT。',
+    foot2: '单文件 · 可离线打开', png: '⤓ 导出', spin: '↻ 旋转', labels: 'Aa 标注', dusk: '☾ 黄昏',
+    status: (b, t, s) => `${b} 栋建筑 · ${t} 棵树 · ${s} 米见方` },
+}[LANG];
+document.documentElement.lang = LANG;
+$('region').textContent = T.region;
+$('hint').textContent = T.hint;
+$('foot1').innerHTML = T.foot1;
+$('foot2').textContent = T.foot2;
+$('b-png').textContent = T.png;
+$('b-spin').textContent = T.spin;
+$('b-labels').textContent = T.labels;
+$('b-dusk').textContent = T.dusk;
 $('b-png').addEventListener('click', () => {
   renderer.setClearColor(new THREE.Color(PAPER), 1);
   renderer.render(scene, camera);
@@ -638,7 +704,7 @@ function applyDusk(on) {
   document.body.classList.toggle('dusk', on);
   $('b-dusk').classList.toggle('on', on);
   for (const s of duskSwap) s.m.color.copy(on ? s.dusk : s.day);
-  for (const f of facadeMats) f.uniforms.dusk.value = on ? 1 : 0;
+  for (const f of [facadeMaterial]) f.uniforms.dusk.value = on ? 1 : 0;
   for (const u of duskUniforms) u.value.set(on ? (DATA.paletteDusk || {}).water || DATA.palette.water : DATA.palette.water);
   sun.color.set(on ? 0xffb070 : 0xfff4e0); sun.intensity = on ? 0.95 : 1.15;
   ambient.color.set(on ? 0x9aa8c8 : 0xffffff); ambient.intensity = on ? 0.4 : 0.55;
@@ -669,14 +735,19 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 function animate(t) {
-  boatGroups.forEach((g, i) => { g.position.y = Math.sin(t * 1.2 + i * 1.3) * 0.07; g.rotation.z = Math.sin(t * 0.9 + i) * 0.02; });
-  rippleMeshes.forEach((r, i) => { r.m.position.x = r.x0 + Math.sin(t * 0.25 + i * 1.7) * 0.6; });
+  boatTick(t);
+  if (rippleMesh) rippleMesh.position.x = Math.sin(t * 0.25) * 0.6;
   gulls.forEach((g, i) => {
     const a = t * 0.12 + i * 2.1;
     g.position.set(Math.cos(a) * (60 + i * 18), 46 + i * 7 + Math.sin(t * 0.7 + i) * 2, Math.sin(a) * (60 + i * 18));
   });
 }
-renderer.setAnimationLoop(() => { controls.update(); animate(STILL ? 0 : performance.now() / 1000); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { controls.update(); animate(STILL ? 0 : performance.now() / 1000); renderer.render(scene, camera);
+  if (!statsDone && new URLSearchParams(location.search).has('stats')) {
+    document.getElementById('status').textContent += ` · ${renderer.info.render.calls} draw calls`;
+    statsDone = true;
+  }
+});
 
 document.getElementById('title').textContent = DATA.meta.place || 'Ink City';
-document.getElementById('status').textContent = `${DATA.buildings.length} buildings · ${DATA.trees.length} trees · ${DATA.meta.size} m plot`;
+document.getElementById('status').textContent = T.status(DATA.buildings.length, DATA.trees.length, DATA.meta.size);

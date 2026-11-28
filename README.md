@@ -51,6 +51,18 @@ and set these to match — that is what makes Portofino read as Portofino. Prese
 `ligurian`, `kyoto`, `paris`, `amsterdam`, `santorini`, `nyc`, `default` (each new
 preset carries its photo/source references in a `sources` field).
 
+## Development
+
+```bash
+npm test        # geometry unit tests + prep end-to-end regression (no network)
+npm run demo    # full pipeline on Portofino, incl. headless-Chrome check
+```
+
+CI (GitHub Actions) runs the tests plus an offline pipeline on a synthetic
+fixture and uploads the screenshot. The Portofino demo renders in **127 draw
+calls** (walls merged into one geometry with per-vertex colour attributes;
+roofs, roads, ripples merged; boats instanced). Page chrome: `?lang=zh`.
+
 ## Licence
 
 MIT (engine, pipeline, page). Map data © OpenStreetMap contributors (ODbL); keep

@@ -1,6 +1,6 @@
 {
   "name": "inkcity",
-  "version": "0.0.1",
+  "version": "0.3.0",
   "description": "Hand-drawn isometric city dioramas from OpenStreetMap. Warm paper, flat colour, fine ink — a real z-buffer renderer (no painter-sort artefacts) with research-driven facade detail. MIT.",
   "license": "MIT",
   "type": "module",
@@ -14,6 +14,7 @@
     "build": "node scripts/build.mjs",
     "publish": "node scripts/publish.mjs",
     "check": "node scripts/check.mjs",
+    "test": "node --test",
     "inkcity": "node scripts/inkcity.mjs",
     "demo": "node scripts/inkcity.mjs --place \"Portofino, Liguria\" --size 230 --style ligurian"
   },

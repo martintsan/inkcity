@@ -93,15 +93,22 @@ terrain 软失败）。地标三类体块：church 钟楼+尖顶、castle 雉堞
 - [x] **微动效**（可关）：船轻微起伏、水面波纹漂移、旗帜/海鸥。保持静态导出
   时的确定性（截图用固定 t）。
 
-## P3 · 工程化
+## P3 · 工程化 ——已完成 ✅
 
-- [ ] 几何单元测试（centroid/obb/clipPoly/coastline 链合成海）：`node --test`，
+实施记录：几何抽到 scripts/geo.mjs，9 个 node --test 用例（含合成 fixture 的
+prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artifact）；
+性能：墙体合并为单几何 + 逐顶点颜色属性（立面 1 draw call + 1 墨壳），
+屋顶/顶盖按色合并、道路/墨边/踏步/波纹合并、船 instanced —— Portofino
+2008 → 127 draw calls（含反射 pass），与建筑数解耦；版本 0.3.0 + CHANGELOG；
+页面文案 i18n（?lang=zh）。
+
+- [x] 几何单元测试（centroid/obb/clipPoly/coastline 链合成海）：`node --test`，
   用 Portofino 数据做快照回归。
-- [ ] 性能预算：当前每建筑 1 ShaderMaterial + 描边壳 ≈ 400 draw calls（95 建筑）。
+- [x] 性能预算：当前每建筑 1 ShaderMaterial + 描边壳 ≈ 400 draw calls（95 建筑）。
   上千建筑时按 wall 色合并材质或 instanced attributes；立目标 < 300 draw calls
   @ 500 建筑。
-- [ ] `npm run all` / CI（GitHub Actions：test + demo build + 截图 artifact）。
-- [ ] 版本与 changelog；页面 chrome 文案 i18n（en/zh）。
+- [x] `npm run all` / CI（GitHub Actions：test + demo build + 截图 artifact）。
+- [x] 版本与 changelog；页面 chrome 文案 i18n（en/zh）。
 
 ## 非目标（保持项目边界）
 
