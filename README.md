@@ -9,10 +9,15 @@ self-contained interactive HTML page (~0.7 MB), orbit + zoom. MIT.
 
 ```bash
 npm install
+npm run demo                     # fetch → prep → build → publish → check (Portofino)
+# or step by step:
 node scripts/fetch.mjs --place "Portofino, Liguria" --size 230
 node scripts/prep.mjs
 node scripts/build.mjs --style ligurian
 node scripts/publish.mjs          # → dist/index.html
+node scripts/check.mjs            # headless-Chrome screenshot → work/check.png
+# or anything in one command:
+node scripts/inkcity.mjs --place "Kyoto, Gion" --size 200 --style kyoto
 ```
 
 ## How it works
@@ -23,19 +28,24 @@ node scripts/publish.mjs          # → dist/index.html
 | prep | `prep.mjs` | footprints + oriented boxes + levels, clipped to the plot; **coastline → sea**; streets by class (pedestrian/footway/steps); woods/parks; trees; boats moored on the water side of the quay |
 | build | `build.mjs` | scene + a researched **style** (colourways, shutters, roof, palette) → render description |
 | publish | `publish.mjs` | bundle three.js + scene → self-contained `dist/index.html` |
+| check | `check.mjs` | headless-Chrome screenshot of the page → `work/check.png` |
+
+`inkcity.mjs` chains all five; `--skip-fetch` rebuilds offline from an existing extract.
 
 The engine (`viewer/entry.mjs`) draws buildings with a procedural facade shader
 (window grids aligned per face, shutters, street-facing shopfronts), 3-band toon
 walls, ink outlines, gabled/hipped roofs that follow the footprint, paved streets
 with ink edges and stepped lanes, turquoise water + ripples + moored boats,
-illustrated woods, on a warm-paper isometric slab.
+illustrated woods, on a warm-paper isometric slab. Serif street-name and landmark
+labels (toggleable), PNG export, auto-rotate, and the camera lives in the URL hash.
 
 ## The style is the research
 
 `styles/*.json` holds the local character: wall colourways, shutter colour, roof
-form/colour, awnings, palette, typical storeys. Look at photos of the place and set
-these to match — that is what makes Portofino read as Portofino. Presets: `ligurian`,
-`default`.
+form/colour, awnings, palette, typical storeys, season. Look at photos of the place
+and set these to match — that is what makes Portofino read as Portofino. Presets:
+`ligurian`, `kyoto`, `paris`, `amsterdam`, `santorini`, `nyc`, `default` (each new
+preset carries its photo/source references in a `sources` field).
 
 ## Licence
 

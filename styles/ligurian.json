@@ -1,9 +1,10 @@
 {
   "name": "Ligurian painted houses",
-  "palette": { "ground": "#ebdfc4", "water": "#7ac4ce", "grass": "#b3d57d", "road": "#beb3ac", "pavement": "#e9d9bc", "slab": "#dac49c" },
+  "palette": { "ground": "#ebdfc4", "water": "#7ac4ce", "grass": "#b3d57d", "wood": "#96bd6d", "road": "#beb3ac", "pavement": "#e9d9bc", "slab": "#dac49c" },
   "wall": ["#f5c460", "#f1a672", "#e27351", "#f7d785", "#edb19b", "#f4e4c1", "#e69a52", "#d25a41"],
   "shutters": ["#337446", "#3e844d", "#2b6a48"],
   "roof": { "type": "hipped", "pitch": 20, "colour": ["#cb7753", "#a9a39a", "#b4ada3", "#cb7753", "#9e9a94"] },
   "awnings": ["#295f90", "#f3ead6", "#337446"],
-  "levels": 4, "floor": 3.1, "shop": true
+  "levels": 4, "floor": 3.1, "shop": true,
+  "season": "summer"
 }

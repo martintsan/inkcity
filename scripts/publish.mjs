@@ -35,9 +35,14 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   #foot{bottom:14px;left:16px;right:16px;padding:9px 14px;font-size:11px;color:#6a6258;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;}
   #foot a{color:var(--accent);text-decoration:none;}
   #hint{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);z-index:2;font-size:12px;color:#6a6258;background:rgba(244,241,236,.85);padding:5px 12px;border-radius:20px;border:1px solid #d8d2c6;transition:opacity 1s;}
+  #tools{top:16px;right:16px;padding:8px;display:flex;gap:6px;}
+  #tools button{font:12px/1 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:transparent;border:1px solid #d8d2c6;border-radius:8px;padding:6px 10px;cursor:pointer;}
+  #tools button:hover{border-color:#b8b2a6;}
+  #tools button.on{background:var(--ink);color:var(--paper);border-color:var(--ink);}
 </style></head><body>
 <canvas id="gl"></canvas>
 <div id="head" class="panel"><div class="region">Ink City · from OpenStreetMap</div><h1 id="title"></h1><div id="status"></div></div>
+<div id="tools" class="panel"><button id="b-png" title="Export a PNG of the current view">⤓ PNG</button><button id="b-spin" title="Auto-rotate">↻ spin</button><button id="b-labels" title="Street and place labels">Aa labels</button></div>
 <div id="hint">drag to turn · scroll to zoom</div>
 <div id="foot" class="panel"><span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Ink City engine: MIT.</span><span>self-contained · opens from disk</span></div>
 <script>window.addEventListener('error',e=>{var s=document.getElementById('status');if(s)s.textContent='ERR: '+(e.message||'')+' :'+e.lineno;document.title='ERR '+(e.message||'');});window.__DATA__=${JSON.stringify(data).replace(/</g, '\\u003c')};</script>

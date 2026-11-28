@@ -255,11 +255,29 @@ for (const poly of water) {
   }
 }
 
+// named landmarks for the label layer (churches, castles, lighthouses, sights)
+const pois = [];
+for (const el of data.elements) {
+  const t = el.tags || {};
+  if (!t.name) continue;
+  const kind = t.amenity === 'place_of_worship' ? 'church'
+    : (t.historic === 'castle' || t.building === 'castle') ? 'castle'
+    : t.man_made === 'lighthouse' ? 'lighthouse'
+    : t.historic ? 'historic'
+    : t.tourism === 'attraction' ? 'sight' : null;
+  if (!kind) continue;
+  let p;
+  if (el.type === 'node') p = local(el.lat, el.lon);
+  else { const rings = ringsOf(el); if (!rings.length) continue; p = centroid(rings[0]); }
+  if (!inPlot(p) || pois.some(q => q.name === t.name)) continue;
+  pois.push({ x: +p[0].toFixed(2), y: +p[1].toFixed(2), name: t.name, kind });
+}
+
 const scene = {
-  meta: { lat: m.lat, lon: m.lon, size, half, rotation: 0, place: opt('place', m.place || ''), level: 3.2 },
-  buildings, water, lawns, trees, boats,
+  meta: { lat: m.lat, lon: m.lon, size, half, place: opt('place', m.place || ''), level: 3.2 },
+  buildings, water, lawns, trees, boats, pois,
   roads, paths: [], species: ['Woodland'],
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(scene));
-console.log(`Scene: ${buildings.length} buildings, ${roads.length} roads, ${water.length} water, ${lawns.length} lawns, ${trees.length} trees, ${boats.length} boats → ${out}`);
+console.log(`Scene: ${buildings.length} buildings, ${roads.length} roads, ${water.length} water, ${lawns.length} lawns, ${trees.length} trees, ${boats.length} boats, ${pois.length} landmarks → ${out}`);

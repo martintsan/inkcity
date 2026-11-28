@@ -47,14 +47,16 @@ const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(
 const trees = (scene.trees || []).map(t => ({ x: t[0], y: t[1], h: t[2] || 6 + (hash(t[0] + ',' + t[1]) % 5), sp: t[3] || '' }));
 
 const render = {
-  meta: { size: scene.meta.size, half: scene.meta.half, rotation: scene.meta.rotation, place: scene.meta.place || style.name },
-  palette: { ground: pal.ground || '#eadfc9', water: pal.water || '#86c6cc', grass: pal.grass || '#b4d784', road: pal.road || '#b8aeb2', pavement: pal.pavement || '#ebdfc8', slab: pal.slab || '#d8c5a3' },
+  meta: { size: scene.meta.size, half: scene.meta.half, place: scene.meta.place || style.name },
+  palette: { ground: pal.ground || '#eadfc9', water: pal.water || '#86c6cc', grass: pal.grass || '#b4d784', wood: pal.wood || '#9cc069', road: pal.road || '#b8aeb2', pavement: pal.pavement || '#ebdfc8', slab: pal.slab || '#d8c5a3' },
+  season: style.season || 'summer',
   buildings,
   water: scene.water || [],
   roads: scene.roads || [],
-  lawns: (scene.lawns || []).flatMap(l => Array.isArray(l) ? [l] : (l.r || [])),
+  lawns: (scene.lawns || []).map(l => ({ kind: l.kind || 'grass', poly: (l.r || [])[0] })).filter(l => l.poly),
   trees,
   boats: scene.boats || [],
+  pois: scene.pois || [],
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(render));

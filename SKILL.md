@@ -29,6 +29,11 @@ skill's folder (`SKILL_DIR`); keep work in the user's project, e.g. `work/`.
 
 ## The steps
 
+One command runs the whole pipeline (fetch → prep → build → publish → check):
+`node SKILL_DIR/scripts/inkcity.mjs --place "Portofino, Liguria" --size 230 --style ligurian`
+(`--skip-fetch` rebuilds offline from an existing extract). The steps below are the
+same pipeline taken apart.
+
 1. **Agree the place and size.** A place name (or `--lat --lon`) and the square's
    side in metres (230 m suits a harbour square; 150–250 m a street). 
 
@@ -46,9 +51,9 @@ skill's folder (`SKILL_DIR`); keep work in the user's project, e.g. `work/`.
    illustrative scatter in woods); illustrative boats moored on the water side of
    the quay. `--place` overrides the title when the fetch used --lat/--lon.
 
-4. **Choose / research the style.** Pick a preset in `styles/` (`ligurian`, `default`)
-   or write one: `{palette, wall:[colourways], shutters:[…], roof:{type,pitch,colour:[…]},
-   awnings:[…], levels, floor, shop}`. **This is the research step** — look at photos of
+4. **Choose / research the style.** Pick a preset in `styles/` (`ligurian`, `kyoto`,
+   `paris`, `amsterdam`, `santorini`, `nyc`, `default`) or write one: `{palette, wall:[colourways], shutters:[…], roof:{type,pitch,colour:[…]},
+   awnings:[…], levels, floor, shop, season, sources}`. **This is the research step** — look at photos of
    these streets and set the wall colours, shutter colour, roof form and palette to
    match the place on a clear day. The style is what makes Portofino read as Portofino
    and Kyoto as Kyoto.
@@ -58,9 +63,13 @@ skill's folder (`SKILL_DIR`); keep work in the user's project, e.g. `work/`.
 5. **Publish the page.**
    `node SKILL_DIR/scripts/publish.mjs --data work/render.json --out dist/index.html`
    Bundles three.js + the scene into one self-contained HTML: drag to orbit, wheel to
-   zoom, warm paper + dot grid, serif title, OSM credit.
+   zoom, warm paper + dot grid, serif title, OSM credit; toolbar with PNG export,
+   auto-rotate and a street/landmark label toggle; the camera is stored in the URL
+   hash so a view can be shared.
 
-6. **Check and deliver.** Screenshot with headless Chrome (or ask the user to open it).
+6. **Check and deliver.**
+   `node SKILL_DIR/scripts/check.mjs --page dist/index.html --out work/check.png`
+   (headless Chrome; set `CHROME_PATH` if needed, or ask the user to open the page).
    Compare against photos: are the wall colours, roof form, water colour right? Adjust
    the style and re-run build+publish. Deliver `dist/index.html` + a short summary
    (place, plot, what was mapped, the style sources, what is illustrative).
@@ -91,8 +100,12 @@ commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep th
 - `scripts/prep.mjs` — OSM → scene (footprints, coastline→sea, streets, woods, trees, boats), clipped to the plot.
 - `scripts/build.mjs` — scene + style → render description (heights, colourways, roofs).
 - `scripts/publish.mjs` — bundle three.js + scene → self-contained `dist/index.html`.
-- `viewer/entry.mjs` — the engine: toon + ink + procedural facade shader, orbit/zoom.
-- `styles/` — researched local-character presets (`ligurian`, `default`).
+- `scripts/check.mjs` — headless-Chrome screenshot of the page for style comparison.
+- `scripts/inkcity.mjs` — the whole pipeline in one command (`npm run demo`).
+- `viewer/entry.mjs` — the engine: toon + ink + procedural facade shader, orbit/zoom,
+  labels, PNG export, auto-rotate, URL-hash camera.
+- `styles/` — researched local-character presets (`ligurian`, `kyoto`, `paris`,
+  `amsterdam`, `santorini`, `nyc`, `default`), with `sources` references.
 
 ## Known limits (be honest)
 

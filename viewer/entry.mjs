@@ -195,13 +195,14 @@ for (const poly of DATA.water) {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.12;
   scene.add(m);
 }
-/* lawns */
-for (const poly of DATA.lawns) {
-  if (poly.length < 3) continue;
+/* lawns + wood floors */
+for (const l of DATA.lawns) {
+  const poly = l.poly;
+  if (!poly || poly.length < 3) continue;
   const s = new THREE.Shape();
   poly.forEach(([x, y], i) => i ? s.lineTo(x, -y) : s.moveTo(x, -y));
   s.closePath();
-  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), toon(DATA.palette.grass));
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), toon(l.kind === 'wood' ? DATA.palette.wood : DATA.palette.grass));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.06;
   scene.add(m);
 }
@@ -334,7 +335,9 @@ for (const b of DATA.buildings) {
 {
   const crownGeo = new THREE.IcosahedronGeometry(1, 1);
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1, 6);
-  const greens = [0x6fae5a, 0x82bd63, 0x5f9e4f, 0x93c46f, 0x7ab35f, 0xd98a3d, 0xc9762f]; // last two: autumn
+  const greens = DATA.season === 'autumn'
+    ? [0xd98a3d, 0xc9762f, 0xb5a03c, 0x82bd63, 0x6fae5a]
+    : [0x6fae5a, 0x82bd63, 0x5f9e4f, 0x93c46f, 0x7ab35f];
   const trunkMat = toon(0x7a5a3a);
   const dummy = new THREE.Object3D();
   const crowns = new THREE.InstancedMesh(crownGeo, toon(0xffffff), DATA.trees.length);
@@ -390,6 +393,94 @@ for (const b of DATA.buildings) {
       m.position.set(p[0], 0.16, p[1]);
       scene.add(m);
     }
+  }
+}
+
+/* ---- labels: street names + landmark markers (canvas sprites) ----------- */
+const labelGroup = new THREE.Group();
+scene.add(labelGroup);
+function textSprite(text, { font = 'italic 52px Georgia, serif', color = '#2a2620', dot = null, mPerChar = 1.6 } = {}) {
+  const pad = 28, dotW = dot ? 40 : 0;
+  const cv = document.createElement('canvas');
+  let cx = cv.getContext('2d');
+  cx.font = font;
+  cv.width = Math.ceil(cx.measureText(text).width) + pad * 2 + dotW;
+  cv.height = 96;
+  cx = cv.getContext('2d');
+  cx.font = font; cx.textBaseline = 'middle'; cx.lineJoin = 'round';
+  if (dot) { cx.fillStyle = dot; cx.beginPath(); cx.arc(pad - 4, 48, 12, 0, 6.29); cx.fill(); }
+  cx.lineWidth = 8; cx.strokeStyle = '#f4f1ec';
+  cx.strokeText(text, pad + dotW, 50);
+  cx.fillStyle = color; cx.fillText(text, pad + dotW, 50);
+  const tex = new THREE.CanvasTexture(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, opacity: 0.92 }));
+  const w = text.length * mPerChar + (dot ? 4 : 0);
+  sp.scale.set(w, w * cv.height / cv.width, 1);
+  sp.renderOrder = 20;
+  return sp;
+}
+{
+  // one label per street name, at the midpoint of its longest run
+  const byName = new Map();
+  for (const r of DATA.roads || []) {
+    if (!r.name) continue;
+    let len = 0;
+    for (let i = 0; i < r.pts.length - 1; i++) len += Math.hypot(r.pts[i + 1][0] - r.pts[i][0], r.pts[i + 1][1] - r.pts[i][1]);
+    if (len < 25) continue;
+    const cur = byName.get(r.name);
+    if (!cur || len > cur.len) byName.set(r.name, { r, len });
+  }
+  for (const { r, len } of byName.values()) {
+    let acc = 0, p = r.pts[0];
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const a = r.pts[i], b = r.pts[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (acc + d >= len / 2) { const t = (len / 2 - acc) / (d || 1); p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; break; }
+      acc += d;
+    }
+    const sp = textSprite(r.name);
+    sp.position.set(p[0], 0.6, p[1]);
+    labelGroup.add(sp);
+  }
+  for (const q of DATA.pois || []) {
+    const sp = textSprite(q.name, { font: '600 54px Georgia, serif', color: '#b8483b', dot: '#b8483b', mPerChar: 1.8 });
+    sp.position.set(q.x, 1.2, q.y);
+    labelGroup.add(sp);
+  }
+}
+
+/* ---- toolbar: PNG export, auto-rotate, labels; camera in the URL hash ---- */
+const $ = id => document.getElementById(id);
+$('b-png').addEventListener('click', () => {
+  renderer.setClearColor(new THREE.Color(PAPER), 1);
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.download = (DATA.meta.place || 'inkcity').replace(/[^\w-]+/g, '-').toLowerCase() + '.png';
+  a.href = renderer.domElement.toDataURL('image/png');
+  a.click();
+  renderer.setClearColor(0x000000, 0);
+});
+$('b-spin').addEventListener('click', () => {
+  controls.autoRotate = !controls.autoRotate;
+  controls.autoRotateSpeed = 0.7;
+  $('b-spin').classList.toggle('on', controls.autoRotate);
+});
+$('b-labels').classList.add('on');
+$('b-labels').addEventListener('click', () => {
+  labelGroup.visible = !labelGroup.visible;
+  $('b-labels').classList.toggle('on', labelGroup.visible);
+});
+function writeHash() {
+  const p = camera.position;
+  history.replaceState(null, '', `#p=${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}&z=${camera.zoom.toFixed(2)}`);
+}
+controls.addEventListener('end', writeHash);
+{
+  const m = location.hash.match(/p=([-0-9.,]+)&z=([0-9.]+)/);
+  if (m) {
+    const [x, y, z] = m[1].split(',').map(Number);
+    if ([x, y, z].every(Number.isFinite)) camera.position.set(x, y, z);
+    const z2 = parseFloat(m[2]);
+    if (Number.isFinite(z2) && z2 > 0) { camera.zoom = z2; camera.updateProjectionMatrix(); }
   }
 }
 

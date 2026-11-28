@@ -12,7 +12,10 @@
     "fetch": "node scripts/fetch.mjs",
     "prep": "node scripts/prep.mjs",
     "build": "node scripts/build.mjs",
-    "publish": "node scripts/publish.mjs"
+    "publish": "node scripts/publish.mjs",
+    "check": "node scripts/check.mjs",
+    "inkcity": "node scripts/inkcity.mjs",
+    "demo": "node scripts/inkcity.mjs --place \"Portofino, Liguria\" --size 230 --style ligurian"
   },
   "dependencies": {
     "esbuild": "^0.28.2",

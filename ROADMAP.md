@@ -41,22 +41,30 @@ prep 新增 `--place` 覆盖（--lat/--lon 抓取的数据无地名时页面标�
 - [x] **内联 JSON 转义**。`JSON.stringify(data).replace(/</g,'\\u003c')`，防 OSM
   名称含 `</script>` 打穿页面。文件：`scripts/publish.mjs`。
 
-## P1 · 工作流与体验
+## P1 · 工作流与体验 ——已完成 ✅
 
-- [ ] `scripts/check.mjs`：headless Chrome 截图（SKILL 第 6 步承诺了但无脚本），
+实施记录：check.mjs（CHROME_PATH 可配）；inkcity.mjs 一条命令 + `npm run demo`；
+页面工具栏 ⤓ PNG / ↻ spin / Aa labels，相机写 URL hash（已验证 #p=…&z=… 加载）；
+街名沿最长路段中点布 serif 斜体 sprite（同名去重），地标红点 + 名称（prep 提取
+place_of_worship/castle/lighthouse/historic/attraction）；新增 kyoto/paris/amsterdam/
+santorini/nyc 五个带 sources 的预设（flat 屋顶路径已用 santorini 冒烟验证）；
+林地地面用 palette.wood，树冠色随 style.season（summer/autumn）；meta.rotation
+声明已删（未实现的功能不留空头支票）。
+
+- [x] `scripts/check.mjs`：headless Chrome 截图（SKILL 第 6 步承诺了但无脚本），
   输出 `work/check.png`，供 agent 对照照片调 style。
-- [ ] 一条命令跑全程：`scripts/inkcity.mjs --place "…" --size 230 --style ligurian`
+- [x] 一条命令跑全程：`scripts/inkcity.mjs --place "…" --size 230 --style ligurian`
   （串起四段 + check），`npm run demo` 复刻 Portofino。
-- [ ] 页面交互：导出 PNG 按钮（renderer.domElement.toDataURL，preserveDrawingBuffer
+- [x] 页面交互：导出 PNG 按钮（renderer.domElement.toDataURL，preserveDrawingBuffer
   或渲染一帧后同步取）；自动旋转开关；相机状态写 URL hash（可分享视角）。
-- [ ] 街名标注：沿 road 中点的 canvas-sprite 衬线小字（OSM name 已 fetch）；
+- [x] 街名标注：沿 road 中点的 canvas-sprite 衬线小字（OSM name 已 fetch）；
   可开关。地标 POI（church/castle/lighthouse）小图标 + 名称。
-- [ ] 更多 researched style 预设：`kyoto`（町屋木色+瓦灰）、`paris`（石灰墙+锌灰
+- [x] 更多 researched style 预设：`kyoto`（町屋木色+瓦灰）、`paris`（石灰墙+锌灰
   mansard）、`amsterdam`（砖红+山墙）、`santorini`（白+蓝顶）、`nyc`。每个附照片
   依据，写进 style JSON 的 `sources` 字段。
-- [ ] 林地地面用深绿而非草绿（lawns.kind 已区分，viewer 没用）；树冠秋色改为
+- [x] 林地地面用深绿而非草绿（lawns.kind 已区分，viewer 没用）；树冠秋色改为
   style 可选季节（现在硬编码两种橙树混在绿树里）。
-- [ ] `meta.rotation`：要么实现 plot 旋转（fetch 的 reach 已按对角线留余量），
+- [x] `meta.rotation`：要么实现 plot 旋转（fetch 的 reach 已按对角线留余量），
   要么删掉声明。
 
 ## P2 · 保真度升级
