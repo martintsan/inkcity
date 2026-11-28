@@ -40,7 +40,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <div id="head" class="panel"><div class="region">Ink City · from OpenStreetMap</div><h1 id="title"></h1><div id="status"></div></div>
 <div id="hint">drag to turn · scroll to zoom</div>
 <div id="foot" class="panel"><span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Ink City engine: MIT.</span><span>self-contained · opens from disk</span></div>
-<script>window.addEventListener('error',e=>{var s=document.getElementById('status');if(s)s.textContent='ERR: '+(e.message||'')+' :'+e.lineno;document.title='ERR '+(e.message||'');});window.__DATA__=${JSON.stringify(data)};</script>
+<script>window.addEventListener('error',e=>{var s=document.getElementById('status');if(s)s.textContent='ERR: '+(e.message||'')+' :'+e.lineno;document.title='ERR '+(e.message||'');});window.__DATA__=${JSON.stringify(data).replace(/</g, '\\u003c')};</script>
 <script>${js}</script>
 <script>setTimeout(()=>{const h=document.getElementById('hint');if(h)h.style.opacity='0';},6000);</script>
 </body></html>`;

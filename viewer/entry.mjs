@@ -44,46 +44,40 @@ gradientMap.needsUpdate = true;
 const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap });
 
 /* Procedural facade: 3-band toon walls + window grids, shutters and a ground-floor
- * shopfront, computed in the fragment shader from world position so every face of
- * every footprint gets dressed automatically. Richer than a painted-on elevation. */
+ * shopfront. Walls are built one quad per footprint edge with uv.x = bay index
+ * along that edge, so windows align per face and are never cut at corners. */
 const FACADE_VS = `
-  varying vec3 vN; varying vec3 vW;
-  void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+  varying vec3 vN; varying vec2 vUv;
+  void main(){ vN = normalize(mat3(modelMatrix) * normal); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 const FACADE_FS = `
   precision highp float;
-  varying vec3 vN; varying vec3 vW;
+  varying vec3 vN; varying vec2 vUv;
   uniform vec3 wall, shutter, awning, glass, ink, lightDir;
-  uniform float floorH, bayW, levels, shop;
+  uniform float shop;
   vec3 band(vec3 c, float d){ return d>0.25 ? c : (d>-0.15 ? c*0.82 : c*0.6); }
   void main(){
     vec3 n = normalize(vN);
     float d = dot(n, normalize(lightDir));
     vec3 col = band(wall, d);
     if(abs(n.y) < 0.5){
-      vec3 t = normalize(vec3(-n.z, 0.0, n.x));
-      float u = dot(vW, t);
-      float v = vW.y;
-      float fu = fract(u / bayW);
-      float fv = fract(v / floorH);
-      float fl = floor(v / floorH);
-      // window glass
-      bool win = fu>0.28 && fu<0.72 && fv>0.32 && fv<0.82 && fl>=0.0;
-      // shutters either side
-      bool shut = (fu>0.12 && fu<0.28 || fu>0.72 && fu<0.88) && fv>0.32 && fv<0.82;
-      if(fl < 0.9 && shop>0.5){
+      float fu = fract(vUv.x);
+      float fv = fract(vUv.y);
+      float fl = floor(vUv.y);
+      if(fl < 0.5 && shop > 0.5){
         // ground-floor shopfront: big glass + awning band
-        if(fv>0.15 && fv<0.7 && fu>0.1 && fu<0.9) col = band(glass, d);
+        if(fv>0.15 && fv<0.7 && fu>0.08 && fu<0.92) col = band(glass, d);
         if(fv>0.72 && fv<0.9) col = band(awning, d);
       } else {
+        bool win = fu>0.30 && fu<0.70 && fv>0.34 && fv<0.80;
+        bool shut = (fu>0.14 && fu<0.30 || fu>0.70 && fu<0.86) && fv>0.34 && fv<0.80;
         if(win) col = band(glass, d);
         if(shut) col = band(shutter, d);
-        // ink window frame
-        bool frame = (fu>0.26 && fu<0.30 || fu>0.70 && fu<0.74) && fv>0.30 && fv<0.84;
-        bool sill = fu>0.26 && fu<0.74 && fv>0.30 && fv<0.34;
+        // fine ink frame + sill
+        bool frame = (fu>0.285 && fu<0.30 || fu>0.70 && fu<0.715) && fv>0.32 && fv<0.82;
+        bool sill = fu>0.28 && fu<0.72 && fv>0.32 && fv<0.345;
         if(frame || sill) col = ink;
       }
-      // floor line
-      if(fv < 0.04) col = mix(col, ink, 0.25);
+      if(fv < 0.03) col = mix(col, ink, 0.2);
     }
     gl_FragColor = vec4(col, 1.0);
   }`;
@@ -94,8 +88,7 @@ function facadeMat(b) {
       wall: { value: new THREE.Color(b.wall) }, shutter: { value: new THREE.Color(b.shutter) },
       awning: { value: new THREE.Color(b.awning) }, glass: { value: new THREE.Color(0x3a4a5a) },
       ink: { value: new THREE.Color(INK) }, lightDir: { value: new THREE.Vector3(0.5, 0.8, 0.35) },
-      floorH: { value: b.height / Math.max(1, b.levels) }, bayW: { value: 3.0 },
-      levels: { value: b.levels }, shop: { value: b.shop ? 1 : 0 },
+      shop: { value: b.shop ? 1 : 0 },
     },
   });
 }
@@ -119,6 +112,65 @@ function footprintShape(ring) {
   ring.forEach(([x, y], i) => i ? s.lineTo(x, -y) : s.moveTo(x, -y));
   s.closePath();
   return s;
+}
+function ringArea(ring) {
+  let a = 0;
+  for (let i = 0; i < ring.length; i++) { const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % ring.length]; a += x0 * y1 - x1 * y0; }
+  return a / 2;
+}
+function inPoly(p, poly) {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+}
+/* deepest interior point of a ring (grid search) — apex for irregular roofs */
+function interiorPoint(ring) {
+  const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const dSeg = (p, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+  };
+  let best = null;
+  for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+    const p = [x0 + (x1 - x0) * i / 10, y0 + (y1 - y0) * j / 10];
+    if (!inPoly(p, ring)) continue;
+    let d = 1e9;
+    for (let k = 0; k < ring.length; k++) d = Math.min(d, dSeg(p, ring[k], ring[(k + 1) % ring.length]));
+    if (!best || d > best.d) best = { p, d };
+  }
+  return best ? best.p : [(x0 + x1) / 2, (y0 + y1) / 2];
+}
+/* walls: one quad per footprint edge. uv.x counts bays along the edge (windows
+ * fit the face exactly); uv.y counts storeys. Edges too short for a bay get
+ * uv.x = -1 → fract = 0 → plain wall. */
+function wallGeometry(b) {
+  let ring = b.ring;
+  if (ringArea(ring) < 0) ring = ring.slice().reverse(); // always CCW: outward winding
+  const n = ring.length;
+  const levels = Math.max(1, b.levels), bayW = b.bayW || 3.8, H = b.height;
+  const pos = [], nor = [], uv = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], c = ring[(i + 1) % n];
+    const dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < 0.25) continue;
+    const nx = dy / len, ny = -dx / len;
+    const nb = len < 2.2 ? 0 : Math.max(1, Math.round(len / bayW));
+    const u0 = nb ? 0 : -1, u1 = nb ? nb : -1;
+    const N = [nx, 0, ny];
+    const push = (x, y, z, u, v) => { pos.push(x, y, z); nor.push(...N); uv.push(u, v); };
+    push(a[0], 0, a[1], u0, 0); push(a[0], H, a[1], u0, levels); push(c[0], H, c[1], u1, levels);
+    push(a[0], 0, a[1], u0, 0); push(c[0], H, c[1], u1, levels); push(c[0], 0, c[1], u1, 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
 }
 
 /* ---- ground slab (the paper plot with an ink edge) ---------------------- */
@@ -154,40 +206,119 @@ for (const poly of DATA.lawns) {
   scene.add(m);
 }
 
+/* ---- roads: flat ribbons + fine ink edges; steps get tread marks --------- */
+{
+  const inkLine = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.45 });
+  const walkCol = new THREE.Color(DATA.palette.pavement).multiplyScalar(0.9);
+  const motorCol = new THREE.Color(DATA.palette.road);
+  const ribbon = (pts, w, y, mat) => {
+    const n = pts.length; if (n < 2) return;
+    const L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      const dir = q => { const d = [q[1][0] - q[0][0], q[1][1] - q[0][1]]; const l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l]; };
+      const d0 = i > 0 ? dir([pts[i - 1], p]) : null;
+      const d1 = i < n - 1 ? dir([p, pts[i + 1]]) : null;
+      let mx, my;
+      if (d0 && d1) { mx = d0[0] + d1[0]; my = d0[1] + d1[1]; const l = Math.hypot(mx, my) || 1; mx /= l; my /= l; }
+      else { const d = d0 || d1; mx = d[0]; my = d[1]; }
+      const seg = d1 || d0;
+      const nx = -my, ny = mx;
+      const cos = Math.abs(nx * -seg[1] + ny * seg[0]);
+      const s = Math.min(2.5, 1 / Math.max(0.4, cos)) * w / 2;
+      L.push([p[0] + nx * s, p[1] + ny * s]);
+      R.push([p[0] - nx * s, p[1] - ny * s]);
+    }
+    const pos = [], nor = [];
+    for (let i = 0; i < n - 1; i++) {
+      const q = [L[i], L[i + 1], R[i + 1], R[i]];
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(q[k][0], y, q[k][1]); nor.push(0, 1, 0); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    const m = new THREE.Mesh(g, mat); m.material.side = THREE.DoubleSide;
+    scene.add(m);
+    for (const edge of [L, R]) {
+      const lg = new THREE.BufferGeometry().setFromPoints(edge.map(p => new THREE.Vector3(p[0], y + 0.01, p[1])));
+      scene.add(new THREE.Line(lg, inkLine));
+    }
+  };
+  for (const r of DATA.roads || []) {
+    const col = r.kind === 'motor' ? motorCol : walkCol;
+    ribbon(r.pts, r.w, 0.035, toon(col));
+    if (r.kind === 'steps') {
+      // tread marks across the flight every ~1.1 m
+      const tread = new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+      let acc = 0;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const a = r.pts[i], b = r.pts[i + 1];
+        const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+        const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+        for (let t = 1.1 - acc; t < len; t += 1.1) {
+          const cx = a[0] + ux * t, cy = a[1] + uy * t, hw = r.w / 2;
+          const g = new THREE.BufferGeometry();
+          const q = [[cx + nx * hw - ux * 0.09, cy + ny * hw - uy * 0.09], [cx + nx * hw + ux * 0.09, cy + ny * hw + uy * 0.09], [cx - nx * hw + ux * 0.09, cy - ny * hw + uy * 0.09], [cx - nx * hw - ux * 0.09, cy - ny * hw - uy * 0.09]];
+          const pos = []; for (const k of [0, 1, 2, 0, 2, 3]) pos.push(q[k][0], 0.05, q[k][1]);
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          scene.add(new THREE.Mesh(g, tread));
+        }
+        acc = (acc + len) % 1.1;
+      }
+    }
+  }
+}
+
 /* ---- buildings ---------------------------------------------------------- */
 const roofMat = (c) => toon(c);
 for (const b of DATA.buildings) {
-  const shape = footprintShape(b.ring);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: b.height, bevelEnabled: false });
-  const wall = new THREE.Mesh(geo, facadeMat(b));
-  wall.rotation.x = -Math.PI / 2;
+  const wall = new THREE.Mesh(wallGeometry(b), facadeMat(b));
   scene.add(outline(wall, 0.16));
+  // top cap (visible on flat roofs; hidden under pitched ones)
+  const cap = new THREE.Mesh(new THREE.ShapeGeometry(footprintShape(b.ring)), toon(b.roof.type === 'flat' ? b.roof.color : b.wall));
+  cap.rotation.x = -Math.PI / 2; cap.position.y = b.height;
+  scene.add(cap);
 
-  // roof: a gabled/hipped prism over the oriented box
+  // roof: gabled/hipped prism when the footprint is near-rectangular; otherwise
+  // a low hip fan whose eaves follow the actual ring (no OBB overhang).
   if (b.obb && b.roof.type !== 'flat') {
     const { c, ax, L, W } = b.obb;
-    const rise = (W / 2) * Math.tan(b.roof.pitch * Math.PI / 180);
-    const ux = ax[0], uy = ax[1];          // long axis (ridge)
-    const vx = -uy, vy = ux;               // across
-    const hl = L / 2 + 0.35, hw = W / 2 + 0.35;
-    const z0 = b.height, z1 = b.height + rise;
-    // ridge endpoints (along long axis), eaves corners
-    const r0 = [c[0] - ux * hl, c[1] - uy * hl], r1 = [c[0] + ux * hl, c[1] + uy * hl];
-    const e = [
-      [c[0] - ux * hl - vx * hw, c[1] - uy * hl - vy * hw],
-      [c[0] + ux * hl - vx * hw, c[1] + uy * hl - vy * hw],
-      [c[0] + ux * hl + vx * hw, c[1] + uy * hl + vy * hw],
-      [c[0] - ux * hl + vx * hw, c[1] - uy * hl + vy * hw],
-    ];
-    const V = (p, z) => new THREE.Vector3(p[0], z, p[1]);
+    const tan = Math.tan(b.roof.pitch * Math.PI / 180);
+    const rect = Math.abs(ringArea(b.ring)) / (L * W);
     const pos = [];
+    const V = (p, z) => new THREE.Vector3(p[0], z, p[1]);
     const quad = (a, bb, cc, dd) => { pos.push(a, bb, cc, a, cc, dd); };
-    // two sloped faces (ridge → eaves)
-    quad(V(r0, z1), V(r1, z1), V(e[1], z0), V(e[0], z0));
-    quad(V(r1, z1), V(r0, z1), V(e[3], z0), V(e[2], z0));
-    // two gable triangles
-    pos.push(V(r0, z1), V(e[0], z0), V(e[3], z0));
-    pos.push(V(r1, z1), V(e[2], z0), V(e[1], z0));
+    const z0 = b.height;
+    if (rect > 0.85) {
+      const rise = (W / 2) * tan;
+      const ux = ax[0], uy = ax[1];          // long axis (ridge)
+      const vx = -uy, vy = ux;               // across
+      const hl = L / 2 + 0.35, hw = W / 2 + 0.35;
+      const z1 = z0 + rise;
+      const inset = b.roof.type === 'hipped' ? Math.min(hw, hl * 0.9) : 0;
+      const r0 = [c[0] - ux * (hl - inset), c[1] - uy * (hl - inset)];
+      const r1 = [c[0] + ux * (hl - inset), c[1] + uy * (hl - inset)];
+      const e = [
+        [c[0] - ux * hl - vx * hw, c[1] - uy * hl - vy * hw],
+        [c[0] + ux * hl - vx * hw, c[1] + uy * hl - vy * hw],
+        [c[0] + ux * hl + vx * hw, c[1] + uy * hl + vy * hw],
+        [c[0] - ux * hl + vx * hw, c[1] - uy * hl + vy * hw],
+      ];
+      // two sloped faces (ridge → eaves)
+      quad(V(r0, z1), V(r1, z1), V(e[1], z0), V(e[0], z0));
+      quad(V(r1, z1), V(r0, z1), V(e[3], z0), V(e[2], z0));
+      // ends: gable triangles, or hip triangles when the ridge is inset
+      pos.push(V(r0, z1), V(e[0], z0), V(e[3], z0));
+      pos.push(V(r1, z1), V(e[2], z0), V(e[1], z0));
+    } else {
+      const apex = interiorPoint(b.ring);
+      const rise = Math.min(3.2, (Math.min(L, W) / 2) * tan);
+      const z1 = z0 + rise;
+      const A = V(apex, z1);
+      for (let i = 0; i < b.ring.length; i++) {
+        pos.push(A, V(b.ring[i], z0), V(b.ring[(i + 1) % b.ring.length], z0));
+      }
+    }
     const rg = new THREE.BufferGeometry();
     const arr = new Float32Array(pos.length * 3);
     pos.forEach((v, i) => { arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; });
@@ -250,11 +381,13 @@ for (const b of DATA.buildings) {
   for (const poly of DATA.water) {
     const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 40; i++) {
       const w = 3 + rnd() * 7;
+      const p = [x0 + rnd() * (x1 - x0), y0 + rnd() * (y1 - y0)];
+      if (!inPoly(p, poly)) continue; // ripples stay in the water
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.35), rip);
       m.rotation.x = -Math.PI / 2;
-      m.position.set(x0 + rnd() * (x1 - x0), 0.16, y0 + rnd() * (y1 - y0));
+      m.position.set(p[0], 0.16, p[1]);
       scene.add(m);
     }
   }

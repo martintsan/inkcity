@@ -71,22 +71,64 @@ function clipPoly(poly, h) {
   return out;
 }
 
+/* roads: highway lines clipped to the plot, width by class. Pedestrian/footway
+ * use the pavement tone — a walking village's streets are paved squares. */
+const ROAD_W = { secondary: [7, 'motor'], tertiary: [6, 'motor'], residential: [5.5, 'motor'], unclassified: [5, 'motor'], living_street: [5, 'motor'], service: [3.5, 'motor'], pedestrian: [6, 'walk'], footway: [2.6, 'walk'], path: [2, 'walk'], steps: [2.2, 'steps'], cycleway: [2.5, 'walk'] };
+function clipSeg(a, b, h) { // Liang–Barsky against the plot square
+  let t0 = 0, t1 = 1; const dx = b[0] - a[0], dy = b[1] - a[1];
+  const p = [-dx, dx, -dy, dy], q = [a[0] + h, h - a[0], a[1] + h, h - a[1]];
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) { if (q[i] < 0) return null; continue; }
+    const r = q[i] / p[i];
+    if (p[i] < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+    else { if (r < t0) return null; if (r < t1) t1 = r; }
+  }
+  return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
+}
+function clipLine(pts, h) {
+  const runs = []; let cur = null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const seg = clipSeg(pts[i], pts[i + 1], h);
+    if (!seg) { cur = null; continue; }
+    if (cur && Math.hypot(cur[cur.length - 1][0] - seg[0][0], cur[cur.length - 1][1] - seg[0][1]) < 0.01) cur.push(seg[1]);
+    else { cur = seg; runs.push(cur); }
+  }
+  return runs.filter(r => r.length >= 2);
+}
+const roads = [];
+for (const el of data.elements) {
+  const t = el.tags || {};
+  const spec = ROAD_W[t.highway];
+  if (!spec || !el.geometry) continue;
+  const w = parseFloat(t.width) || spec[0];
+  for (const pts of clipLine(el.geometry.map(p => local(p.lat, p.lon)), half)) {
+    roads.push({ pts: pts.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), w, kind: spec[1], name: t.name || '' });
+  }
+}
+
 const buildings = [], water = [], lawns = [], trees = [];
 const woodPolys = [];
 for (const el of data.elements) {
   const t = el.tags || {};
   const rings = ringsOf(el);
   if (t.building && !t['building:part']) {
-    for (const ring of rings) {
-      const c = centroid(ring);
-      if (!inPlot(c) || ring.length < 3) continue;
+    for (const ring0 of rings) {
+      if (ring0.length < 3) continue;
+      const c0 = centroid(ring0);
+      const ring = clipPoly(ring0, half); // no overhang past the paper edge
+      if (ring.length < 3 || areaOf(ring) < 6) continue;
+      if (!inPlot(c0) && areaOf(ring) < 0.4 * areaOf(ring0)) continue;
       const box = obb(ring);
       if (!box || box.L < 3 || box.W < 3) continue;
       buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '' });
     }
   }
   if (t.natural === 'water' || t.waterway === 'riverbank' || t.water) {
-    for (const ring of rings) if (ring.length >= 3 && inPlot(centroid(ring))) water.push(ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]));
+    for (const ring of rings) {
+      if (ring.length < 3) continue;
+      const rr = clipPoly(ring, half).map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]);
+      if (rr.length >= 3 && areaOf(rr) > 4) water.push(rr);
+    }
   }
   if (t.leisure === 'park' || t.landuse === 'grass' || t.landuse === 'meadow' || t.natural === 'wood' || t.landuse === 'forest') {
     for (const ring of rings) {
@@ -102,6 +144,11 @@ for (const el of data.elements) {
     if (inPlot(p)) trees.push([+p[0].toFixed(2), +p[1].toFixed(2), parseFloat(t.height) || 0, t.species || t.genus || '']);
   }
 }
+// ground-floor shopfronts only where a building actually faces a street
+for (const b of buildings) {
+  const c = centroid(b.ring);
+  b.front = roads.some(r => r.pts.some(p => Math.hypot(p[0] - c[0], p[1] - c[1]) < 18)) ? 1 : 0;
+}
 // scatter illustrative trees in mapped woods that have no mapped trees
 function inPoly(p, poly) { let ins = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) ins = !ins; } return ins; }
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -112,19 +159,6 @@ for (const poly of woodPolys) {
   let placed = 0, tries = 0;
   while (placed < n && tries < n * 8) { tries++; const p = [x0 + rnd() * (x1 - x0), y0 + rnd() * (y1 - y0)]; if (!inPlot(p) || !inPoly(p, poly)) continue; if (trees.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) continue; trees.push([+p[0].toFixed(2), +p[1].toFixed(2), 0, 'Woodland']); placed++; }
 }
-// illustrative boats along the water edge
-const boats = [];
-if (water.length) {
-  const poly = water[0];
-  for (let i = 0; i < poly.length - 1 && boats.length < 40; i += 2) {
-    const [ax, ay] = poly[i], [bx, by] = poly[i + 1];
-    const mx = (ax + bx) / 2, my = (ay + by) / 2;
-    if (!inPlot([mx, my])) continue;
-    const a = Math.atan2(by - ay, bx - ax);
-    boats.push({ x: +(mx - Math.sin(a) * 4).toFixed(2), y: +(my + Math.cos(a) * 4).toFixed(2), a: +a.toFixed(2), l: 6 + (i % 4), k: i % 5 });
-  }
-}
-
 // sea from coastline: chain the coastline ways, close along the plot boundary on
 // the side that holds no buildings (the sea side).
 function perim(p, h) {
@@ -196,11 +230,36 @@ function boundaryWalk(t0, t1, h, dir) {
   }
 }
 
+// illustrative boats moored along the quay — after the sea is derived, on the
+// side of the edge that stays in the water, only where buildings stand nearby.
+const boats = [];
+for (const poly of water) {
+  for (let i = 0; i < poly.length - 1 && boats.length < 40; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[i + 1];
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 9) continue;
+    const mx = (ax + bx) / 2, my = (ay + by) / 2;
+    if (!inPlot([mx, my])) continue;
+    if (!buildings.some(b => { const c = centroid(b.ring); return Math.hypot(c[0] - mx, c[1] - my) < 45; })) continue;
+    const a = Math.atan2(by - ay, bx - ax);
+    const nx = -Math.sin(a), ny = Math.cos(a);
+    const s = inPoly([mx + nx * 5, my + ny * 5], poly) ? 1 : (inPoly([mx - nx * 5, my - ny * 5], poly) ? -1 : 0);
+    if (!s) continue;
+    const n = Math.min(3, Math.floor(len / 12));
+    for (let k = 0; k < n && boats.length < 40; k++) {
+      const t = (k + 0.5) / n;
+      const px = ax + (bx - ax) * t + nx * s * 4.5, py = ay + (by - ay) * t + ny * s * 4.5;
+      if (!inPlot([px, py]) || !inPoly([px, py], poly)) continue;
+      boats.push({ x: +px.toFixed(2), y: +py.toFixed(2), a: +a.toFixed(2), l: 6 + ((i + k) % 4), k: (i + k) % 5 });
+    }
+  }
+}
+
 const scene = {
-  meta: { lat: m.lat, lon: m.lon, size, half, rotation: 0, place: m.place || '', level: 3.2 },
+  meta: { lat: m.lat, lon: m.lon, size, half, rotation: 0, place: opt('place', m.place || ''), level: 3.2 },
   buildings, water, lawns, trees, boats,
-  roads: [], paths: [], species: ['Woodland'],
+  roads, paths: [], species: ['Woodland'],
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(scene));
-console.log(`Scene: ${buildings.length} buildings, ${water.length} water, ${lawns.length} lawns, ${trees.length} trees, ${boats.length} boats → ${out}`);
+console.log(`Scene: ${buildings.length} buildings, ${roads.length} roads, ${water.length} water, ${lawns.length} lawns, ${trees.length} trees, ${boats.length} boats → ${out}`);

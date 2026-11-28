@@ -38,11 +38,13 @@ skill's folder (`SKILL_DIR`); keep work in the user's project, e.g. `work/`.
    trees, streets, POIs with a margin. Retries other mirrors when busy.
 
 3. **Prep the scene.**
-   `node SKILL_DIR/scripts/prep.mjs --osm work/osm.json --out work/scene.json --size 230`
-   Clean geometry pipeline: building footprints + oriented boxes + mapped levels;
-   **sea derived from the coastline** (closed along the plot edge on the side with no
-   buildings); woods/parks clipped to the square; trees (mapped + illustrative scatter
-   in woods); illustrative boats along the quay. Everything clipped to the plot.
+   `node SKILL_DIR/scripts/prep.mjs --osm work/osm.json --out work/scene.json --size 230 [--place "Name"]`
+   Clean geometry pipeline: building footprints + oriented boxes + mapped levels,
+   clipped to the plot; **sea derived from the coastline** (closed along the plot
+   edge on the side with no buildings); streets by class (pedestrian/footway paved,
+   steps get treads); woods/parks clipped to the square; trees (mapped +
+   illustrative scatter in woods); illustrative boats moored on the water side of
+   the quay. `--place` overrides the title when the fetch used --lat/--lon.
 
 4. **Choose / research the style.** Pick a preset in `styles/` (`ligurian`, `default`)
    or write one: `{palette, wall:[colourways], shutters:[…], roof:{type,pitch,colour:[…]},
@@ -72,8 +74,8 @@ node SKILL_DIR/scripts/fetch.mjs --place "Portofino, Liguria" --size 230 \
 
 ## What is measured vs illustrative
 
-- **Measured (OSM):** footprints, heights/levels, coastline, water, woods, parks,
-  mapped trees, street names. Credit OSM (ODbL) — the page footer does.
+- **Measured (OSM):** footprints, heights/levels, coastline, water, streets, woods,
+  parks, mapped trees, street names. Credit OSM (ODbL) — the page footer does.
 - **Illustrative:** scattered wood trees, boats, facade window/shutter pattern,
   wall colourways (researched but not per-building surveyed), water ripples. Say so
   in the summary.
@@ -86,7 +88,7 @@ commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep th
 ## Files
 
 - `scripts/fetch.mjs` — Nominatim + Overpass → `work/osm.json`.
-- `scripts/prep.mjs` — OSM → scene (footprints, coastline→sea, woods, trees, boats), clipped to the plot.
+- `scripts/prep.mjs` — OSM → scene (footprints, coastline→sea, streets, woods, trees, boats), clipped to the plot.
 - `scripts/build.mjs` — scene + style → render description (heights, colourways, roofs).
 - `scripts/publish.mjs` — bundle three.js + scene → self-contained `dist/index.html`.
 - `viewer/entry.mjs` — the engine: toon + ink + procedural facade shader, orbit/zoom.
@@ -96,6 +98,8 @@ commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep th
 
 - Water is flat turquoise + ripples, not mirrored building reflections yet.
 - No moving people/traffic yet (static diorama).
-- Facade windows are a regular grid; landmark buildings (a cathedral, a tower) need
-  dedicated geometry for full fidelity — the next build step.
-- Roof forms are gabled/hipped prisms from the oriented box; complex roofs need work.
+- Facade windows align per face but are a regular grid; landmark buildings (a
+  cathedral, a tower) need dedicated geometry for full fidelity — the next build step.
+- Roofs: gabled/hipped prisms on near-rectangular footprints, a low hip fan on
+  irregular ones; complex roofs need work.
+- The plot is flat — hillside towns read as flat (terrain is on the roadmap).

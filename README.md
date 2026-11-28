@@ -20,14 +20,15 @@ node scripts/publish.mjs          # → dist/index.html
 | step | script | what |
 |---|---|---|
 | fetch | `fetch.mjs` | Nominatim + Overpass → `work/osm.json` |
-| prep | `prep.mjs` | footprints + oriented boxes + levels; **coastline → sea**; woods/parks clipped to the plot; trees; boats |
+| prep | `prep.mjs` | footprints + oriented boxes + levels, clipped to the plot; **coastline → sea**; streets by class (pedestrian/footway/steps); woods/parks; trees; boats moored on the water side of the quay |
 | build | `build.mjs` | scene + a researched **style** (colourways, shutters, roof, palette) → render description |
 | publish | `publish.mjs` | bundle three.js + scene → self-contained `dist/index.html` |
 
 The engine (`viewer/entry.mjs`) draws buildings with a procedural facade shader
-(window grids, shutters, ground-floor shopfronts on every face), 3-band toon walls,
-ink outlines, gabled/hipped roofs, turquoise water + ripples + boats, illustrated
-woods with seasonal colour, on a warm-paper isometric slab.
+(window grids aligned per face, shutters, street-facing shopfronts), 3-band toon
+walls, ink outlines, gabled/hipped roofs that follow the footprint, paved streets
+with ink edges and stepped lanes, turquoise water + ripples + moored boats,
+illustrated woods, on a warm-paper isometric slab.
 
 ## The style is the research
 

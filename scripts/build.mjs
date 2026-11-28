@@ -38,7 +38,8 @@ const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(
     wall: pick(style.wall || '#eee2ca', b.id),
     shutter: pick(style.shutters || '#5d6b66', b.id + 's'),
     roof: { type: roof.type || 'gabled', pitch: roof.pitch || 30, color: pick(roof.colour || '#c8c4b8', b.id + 'r') },
-    shop: style.shop !== false,
+    shop: style.shop !== false && !!(b.front || ['commercial', 'retail', 'hotel'].includes(b.type)),
+    bayW: +(3.5 + (hash(b.id + 'w') % 5) * 0.25).toFixed(2),
     awning: pick(style.awnings || '#af7762', b.id + 'a'),
   };
 });
@@ -50,10 +51,11 @@ const render = {
   palette: { ground: pal.ground || '#eadfc9', water: pal.water || '#86c6cc', grass: pal.grass || '#b4d784', road: pal.road || '#b8aeb2', pavement: pal.pavement || '#ebdfc8', slab: pal.slab || '#d8c5a3' },
   buildings,
   water: scene.water || [],
+  roads: scene.roads || [],
   lawns: (scene.lawns || []).flatMap(l => Array.isArray(l) ? [l] : (l.r || [])),
   trees,
   boats: scene.boats || [],
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(render));
-console.log(`Render: ${buildings.length} buildings, ${trees.length} trees, ${render.water.length} water, ${render.boats.length} boats · style "${style.name}" → ${out}`);
+console.log(`Render: ${buildings.length} buildings, ${render.roads.length} roads, ${trees.length} trees, ${render.water.length} water, ${render.boats.length} boats · style "${style.name}" → ${out}`);
