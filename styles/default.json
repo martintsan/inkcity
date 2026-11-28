@@ -1,0 +1,9 @@
+{
+  "name": "Default European",
+  "palette": { "ground": "#eadfc9", "water": "#86c6cc", "grass": "#b4d784", "road": "#b8aeb2", "pavement": "#ebdfc8", "slab": "#d8c5a3" },
+  "wall": ["#eee2ca", "#e8d8c0", "#d9c7a8", "#f0e6d2", "#e2cdb0"],
+  "shutters": ["#5d6b66", "#7a8a7a", "#4a5a55"],
+  "roof": { "type": "gabled", "pitch": 30, "colour": ["#c8c4b8", "#a9a39a", "#cb7753", "#8d8a86"] },
+  "awnings": ["#af7762", "#526e75", "#9f6554"],
+  "levels": 4, "floor": 3.2, "shop": true
+}

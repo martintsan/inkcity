@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+/**
+ * scripts/publish.mjs — bundle the inkcity engine + scene into one self-contained HTML.
+ *   node scripts/publish.mjs --data work/render.json --out dist/index.html
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { build } from 'esbuild';
+
+const argv = process.argv.slice(2);
+const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
+const dataPath = opt('data', 'work/render.json');
+const outPath = opt('out', 'dist/index.html');
+const data = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+
+const entry = path.join(path.dirname(new URL(import.meta.url).pathname), '../viewer/entry.mjs');
+const result = await build({ entryPoints: [entry], bundle: true, format: 'iife', write: false, minify: true, target: 'es2020', legalComments: 'none', logLevel: 'silent' });
+const js = result.outputFiles[0].text;
+
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>${esc(data.meta.place || 'Ink City')} — Ink City</title>
+<style>
+  :root{--ink:#2a2620;--paper:#f4f1ec;--accent:#b8483b;}
+  *{box-sizing:border-box;margin:0;}
+  html,body{height:100%;overflow:hidden;font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);}
+  body{background:var(--paper);background-image:radial-gradient(#d8d2c6 1px,transparent 1px);background-size:22px 22px;}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;}
+  #gl:active{cursor:grabbing;}
+  .panel{position:fixed;z-index:2;background:rgba(244,241,236,.88);backdrop-filter:blur(8px);border:1px solid #d8d2c6;border-radius:12px;}
+  #head{top:16px;left:16px;padding:14px 18px;max-width:min(400px,calc(100vw - 32px));}
+  #head .region{color:var(--accent);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;}
+  #head h1{font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:600;letter-spacing:-.01em;margin-top:2px;}
+  #status{font-size:11px;color:#8a8278;margin-top:6px;font-variant-numeric:tabular-nums;}
+  #foot{bottom:14px;left:16px;right:16px;padding:9px 14px;font-size:11px;color:#6a6258;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;}
+  #foot a{color:var(--accent);text-decoration:none;}
+  #hint{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);z-index:2;font-size:12px;color:#6a6258;background:rgba(244,241,236,.85);padding:5px 12px;border-radius:20px;border:1px solid #d8d2c6;transition:opacity 1s;}
+</style></head><body>
+<canvas id="gl"></canvas>
+<div id="head" class="panel"><div class="region">Ink City · from OpenStreetMap</div><h1 id="title"></h1><div id="status"></div></div>
+<div id="hint">drag to turn · scroll to zoom</div>
+<div id="foot" class="panel"><span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Ink City engine: MIT.</span><span>self-contained · opens from disk</span></div>
+<script>window.addEventListener('error',e=>{var s=document.getElementById('status');if(s)s.textContent='ERR: '+(e.message||'')+' :'+e.lineno;document.title='ERR '+(e.message||'');});window.__DATA__=${JSON.stringify(data)};</script>
+<script>${js}</script>
+<script>setTimeout(()=>{const h=document.getElementById('hint');if(h)h.style.opacity='0';},6000);</script>
+</body></html>`;
+fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+fs.writeFileSync(outPath, html);
+console.log(`Published ${outPath} (${(html.length / 1e6).toFixed(2)} MB)`);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
