@@ -37,6 +37,6 @@ execFileSync(chrome, [
   '--headless=new', '--enable-unsafe-swiftshader', '--hide-scrollbars',
   `--screenshot=${path.resolve(out)}`, `--window-size=${w},${h}`,
   '--virtual-time-budget=9000',
-  'file://' + path.resolve(page),
+  'file://' + path.resolve(page) + '?still=1',
 ], { stdio: ['ignore', 'ignore', 'ignore'] });
 console.log(`Check: ${out} (${(fs.statSync(out).size / 1e3).toFixed(0)} KB, ${w}x${h})`);

@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "esbuild": "^0.28.2",
+    "pngjs": "^7.0.0",
     "three": "^0.187.0"
   }
 }

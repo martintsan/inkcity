@@ -67,20 +67,30 @@ santorini/nyc 五个带 sources 的预设（flat 屋顶路径已用 santorini �
 - [x] `meta.rotation`：要么实现 plot 旋转（fetch 的 reach 已按对角线留余量），
   要么删掉声明。
 
-## P2 · 保真度升级
+## P2 · 保真度升级 ——已完成 ✅
 
-- [ ] **地形**。Portofino 是陡坡小镇，现在全平。方案 A：OSM contour/DEM（如
+实施记录：terrain.mjs 抓 AWS Terrarium 高程瓦片（z14，pngjs 解码，双线性采样）→
+prep/build 透传 grid → viewer 位移纸面 + 截面 skirt、建筑基座取 ring 平均高程、
+道路细分 draping、林地网格贴地、树/标注落位；无高程时回退平地（inkcity 里
+terrain 软失败）。地标三类体块：church 钟楼+尖顶、castle 雉堞+角楼、lighthouse
+白塔红带（Portofino 提取范围内只有教堂，castle/tower 路径待其他地点验证）。
+水面反射改用 Reflector 平面反射（ghost mirror 方案光学上不成立，已弃）：
+70% 平水色 + 30% 镜像，保持插画感。dusk 模式：paletteDusk 换色 + 窗玻璃暖黄
+自发光 + 暖阳光/冷环境光 + 页面纸色，按钮或 ?dusk=1。微动效：船起伏、波纹漂移、
+三只海鸥绕场；?still=1 冻结时间（check.mjs 默认带上）保证截图确定性。
+
+- [x] **地形**。Portofino 是陡坡小镇，现在全平。方案 A：OSM contour/DEM（如
   AWS terrain tiles）采样高程 → 位移 slab 顶面网格，建筑基座取各自地块高程；
   方案 B：无 DEM 时按 coastline 距离 + 林地位置做示意性抬升。先做 A 的降级版：
   仅林地山丘隆起。
-- [ ] **地标专属几何**。church（钟楼+中殿）、castle/tower（雉堞方塔）、
+- [x] **地标专属几何**。church（钟楼+中殿）、castle/tower（雉堞方塔）、
   lighthouse。按 OSM `building=cathedral|church|castle|tower` + name 匹配，
   参数化体块替代通用挤出。SKILL 已承诺为「下一步」。
-- [ ] **水面反射**。平面反射（Reflector 降采样 + 纸色雾化）或假反射（建筑镜像
+- [x] **水面反射**。平面反射（Reflector 降采样 + 纸色雾化）或假反射（建筑镜像
   网格 + 半透明水色叠加），保持插画感而非写实。
-- [ ] **晨昏模式**。palette 双套（day/dusk）， dusk 时窗玻璃暖黄自发光、
+- [x] **晨昏模式**。palette 双套（day/dusk）， dusk 时窗玻璃暖黄自发光、
   纸色转暖灰；页面切换按钮。
-- [ ] **微动效**（可关）：船轻微起伏、水面波纹漂移、旗帜/海鸥。保持静态导出
+- [x] **微动效**（可关）：船轻微起伏、水面波纹漂移、旗帜/海鸥。保持静态导出
   时的确定性（截图用固定 t）。
 
 ## P3 · 工程化

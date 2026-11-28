@@ -25,6 +25,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   *{box-sizing:border-box;margin:0;}
   html,body{height:100%;overflow:hidden;font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);}
   body{background:var(--paper);background-image:radial-gradient(#d8d2c6 1px,transparent 1px);background-size:22px 22px;}
+  body.dusk{background:#e5dcc9;background-image:radial-gradient(#c9c0ae 1px,transparent 1px);}
   #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;}
   #gl:active{cursor:grabbing;}
   .panel{position:fixed;z-index:2;background:rgba(244,241,236,.88);backdrop-filter:blur(8px);border:1px solid #d8d2c6;border-radius:12px;}
@@ -42,7 +43,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 </style></head><body>
 <canvas id="gl"></canvas>
 <div id="head" class="panel"><div class="region">Ink City · from OpenStreetMap</div><h1 id="title"></h1><div id="status"></div></div>
-<div id="tools" class="panel"><button id="b-png" title="Export a PNG of the current view">⤓ PNG</button><button id="b-spin" title="Auto-rotate">↻ spin</button><button id="b-labels" title="Street and place labels">Aa labels</button></div>
+<div id="tools" class="panel"><button id="b-png" title="Export a PNG of the current view">⤓ PNG</button><button id="b-spin" title="Auto-rotate">↻ spin</button><button id="b-labels" title="Street and place labels">Aa labels</button><button id="b-dusk" title="Dusk light">☾ dusk</button></div>
 <div id="hint">drag to turn · scroll to zoom</div>
 <div id="foot" class="panel"><span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Ink City engine: MIT.</span><span>self-contained · opens from disk</span></div>
 <script>window.addEventListener('error',e=>{var s=document.getElementById('status');if(s)s.textContent='ERR: '+(e.message||'')+' :'+e.lineno;document.title='ERR '+(e.message||'');});window.__DATA__=${JSON.stringify(data).replace(/</g, '\\u003c')};</script>

@@ -29,10 +29,11 @@ skill's folder (`SKILL_DIR`); keep work in the user's project, e.g. `work/`.
 
 ## The steps
 
-One command runs the whole pipeline (fetch → prep → build → publish → check):
+One command runs the whole pipeline (fetch → terrain → prep → build → publish → check):
 `node SKILL_DIR/scripts/inkcity.mjs --place "Portofino, Liguria" --size 230 --style ligurian`
-(`--skip-fetch` rebuilds offline from an existing extract). The steps below are the
-same pipeline taken apart.
+(`--skip-fetch` rebuilds offline from an existing extract; `--no-terrain` skips the
+elevation download; terrain failure is soft — the plot stays flat). The steps below
+are the same pipeline taken apart.
 
 1. **Agree the place and size.** A place name (or `--lat --lon`) and the square's
    side in metres (230 m suits a harbour square; 150–250 m a street). 
@@ -41,6 +42,9 @@ same pipeline taken apart.
    `node SKILL_DIR/scripts/fetch.mjs --place "Portofino, Liguria" --size 230 --out work/osm.json`
    Nominatim geocodes; Overpass downloads buildings, coastline, water, woods, parks,
    trees, streets, POIs with a margin. Retries other mirrors when busy.
+   Then elevation (optional but recommended for hillside towns):
+   `node SKILL_DIR/scripts/terrain.mjs --osm work/osm.json --out work/elev.json`
+   AWS Terrain Tiles (public-domain elevation), decoded to a metre grid.
 
 3. **Prep the scene.**
    `node SKILL_DIR/scripts/prep.mjs --osm work/osm.json --out work/scene.json --size 230 [--place "Name"]`
@@ -64,8 +68,9 @@ same pipeline taken apart.
    `node SKILL_DIR/scripts/publish.mjs --data work/render.json --out dist/index.html`
    Bundles three.js + the scene into one self-contained HTML: drag to orbit, wheel to
    zoom, warm paper + dot grid, serif title, OSM credit; toolbar with PNG export,
-   auto-rotate and a street/landmark label toggle; the camera is stored in the URL
-   hash so a view can be shared.
+   auto-rotate, a street/landmark label toggle and dusk mode; the camera is stored in
+   the URL hash so a view can be shared (`?dusk=1` opens at dusk, `?still=1` freezes
+   the boats/ripples/gulls for deterministic screenshots).
 
 6. **Check and deliver.**
    `node SKILL_DIR/scripts/check.mjs --page dist/index.html --out work/check.png`
@@ -83,8 +88,9 @@ node SKILL_DIR/scripts/fetch.mjs --place "Portofino, Liguria" --size 230 \
 
 ## What is measured vs illustrative
 
-- **Measured (OSM):** footprints, heights/levels, coastline, water, streets, woods,
-  parks, mapped trees, street names. Credit OSM (ODbL) — the page footer does.
+- **Measured (OSM + elevation tiles):** footprints, heights/levels, coastline, water,
+  streets, woods, parks, mapped trees, street names, terrain. Credit OSM (ODbL) — the
+  page footer does.
 - **Illustrative:** scattered wood trees, boats, facade window/shutter pattern,
   wall colourways (researched but not per-building surveyed), water ripples. Say so
   in the summary.
@@ -97,6 +103,7 @@ commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep th
 ## Files
 
 - `scripts/fetch.mjs` — Nominatim + Overpass → `work/osm.json`.
+- `scripts/terrain.mjs` — AWS elevation tiles → `work/elev.json` metre grid.
 - `scripts/prep.mjs` — OSM → scene (footprints, coastline→sea, streets, woods, trees, boats), clipped to the plot.
 - `scripts/build.mjs` — scene + style → render description (heights, colourways, roofs).
 - `scripts/publish.mjs` — bundle three.js + scene → self-contained `dist/index.html`.
@@ -109,10 +116,10 @@ commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep th
 
 ## Known limits (be honest)
 
-- Water is flat turquoise + ripples, not mirrored building reflections yet.
-- No moving people/traffic yet (static diorama).
-- Facade windows align per face but are a regular grid; landmark buildings (a
-  cathedral, a tower) need dedicated geometry for full fidelity — the next build step.
+- Water carries a stylised planar reflection (70% flat colour), not a mirror.
+- Boats bob, ripples drift, gulls circle; no people/traffic yet.
+- Facade windows align per face but are a regular grid; landmark massing covers
+  churches (campanile), castles (battlements) and lighthouses — cathedrals with
+  complex plans still need dedicated geometry.
 - Roofs: gabled/hipped prisms on near-rectangular footprints, a low hip fan on
   irregular ones; complex roofs need work.
-- The plot is flat — hillside towns read as flat (terrain is on the roadmap).

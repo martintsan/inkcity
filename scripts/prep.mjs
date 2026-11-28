@@ -17,6 +17,9 @@ const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
 const data = JSON.parse(fs.readFileSync(opt('osm', 'work/osm.json'), 'utf8'));
 const out = opt('out', 'work/scene.json');
+let elev = null;
+const ep = opt('elev', 'work/elev.json');
+if (ep !== 'none' && fs.existsSync(ep)) elev = JSON.parse(fs.readFileSync(ep, 'utf8'));
 const m = data.inkcity || data.mapropolis;
 const size = parseFloat(opt('size', String(m.size || 230)));
 const half = size / 2;
@@ -120,7 +123,7 @@ for (const el of data.elements) {
       if (!inPlot(c0) && areaOf(ring) < 0.4 * areaOf(ring0)) continue;
       const box = obb(ring);
       if (!box || box.L < 3 || box.W < 3) continue;
-      buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '' });
+      buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '', amenity: t.amenity || '', historic: t.historic || '', man_made: t.man_made || '' });
     }
   }
   if (t.natural === 'water' || t.waterway === 'riverbank' || t.water) {
@@ -275,7 +278,7 @@ for (const el of data.elements) {
 
 const scene = {
   meta: { lat: m.lat, lon: m.lon, size, half, place: opt('place', m.place || ''), level: 3.2 },
-  buildings, water, lawns, trees, boats, pois,
+  buildings, water, lawns, trees, boats, pois, elev,
   roads, paths: [], species: ['Woodland'],
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });

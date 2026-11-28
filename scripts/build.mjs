@@ -32,8 +32,12 @@ const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(
   const floor = style.floor || level;
   const height = b.h || lv * floor;
   const roof = style.roof || {};
+  const landmark = /church|cathedral|chapel/.test(b.type) || b.amenity === 'place_of_worship' ? 'church'
+    : /castle/.test(b.type) || b.historic === 'castle' ? 'castle'
+    : /lighthouse/.test(b.type) || b.man_made === 'lighthouse' ? 'tower'
+    : /tower/.test(b.type) ? 'tower' : null;
   return {
-    id: b.id, ring: b.ring, obb: b.obb,
+    id: b.id, ring: b.ring, obb: b.obb, landmark,
     height: +height.toFixed(2), levels: lv,
     wall: pick(style.wall || '#eee2ca', b.id),
     shutter: pick(style.shutters || '#5d6b66', b.id + 's'),
@@ -49,6 +53,7 @@ const trees = (scene.trees || []).map(t => ({ x: t[0], y: t[1], h: t[2] || 6 + (
 const render = {
   meta: { size: scene.meta.size, half: scene.meta.half, place: scene.meta.place || style.name },
   palette: { ground: pal.ground || '#eadfc9', water: pal.water || '#86c6cc', grass: pal.grass || '#b4d784', wood: pal.wood || '#9cc069', road: pal.road || '#b8aeb2', pavement: pal.pavement || '#ebdfc8', slab: pal.slab || '#d8c5a3' },
+  paletteDusk: style.paletteDusk || { ground: '#e0d6c2', water: '#5f93a0', grass: '#8fb56a', wood: '#7ba05a', road: '#a89e94', pavement: '#d6c9ae', slab: '#c4ad87' },
   season: style.season || 'summer',
   buildings,
   water: scene.water || [],
@@ -57,6 +62,7 @@ const render = {
   trees,
   boats: scene.boats || [],
   pois: scene.pois || [],
+  elev: scene.elev || null,
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(render));

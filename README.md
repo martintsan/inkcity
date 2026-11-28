@@ -25,6 +25,7 @@ node scripts/inkcity.mjs --place "Kyoto, Gion" --size 200 --style kyoto
 | step | script | what |
 |---|---|---|
 | fetch | `fetch.mjs` | Nominatim + Overpass → `work/osm.json` |
+| terrain | `terrain.mjs` | AWS elevation tiles → `work/elev.json` (optional; flat without it) |
 | prep | `prep.mjs` | footprints + oriented boxes + levels, clipped to the plot; **coastline → sea**; streets by class (pedestrian/footway/steps); woods/parks; trees; boats moored on the water side of the quay |
 | build | `build.mjs` | scene + a researched **style** (colourways, shutters, roof, palette) → render description |
 | publish | `publish.mjs` | bundle three.js + scene → self-contained `dist/index.html` |
@@ -35,9 +36,12 @@ node scripts/inkcity.mjs --place "Kyoto, Gion" --size 200 --style kyoto
 The engine (`viewer/entry.mjs`) draws buildings with a procedural facade shader
 (window grids aligned per face, shutters, street-facing shopfronts), 3-band toon
 walls, ink outlines, gabled/hipped roofs that follow the footprint, paved streets
-with ink edges and stepped lanes, turquoise water + ripples + moored boats,
-illustrated woods, on a warm-paper isometric slab. Serif street-name and landmark
-labels (toggleable), PNG export, auto-rotate, and the camera lives in the URL hash.
+with ink edges and stepped lanes, turquoise water with a hint of planar reflection
++ ripples + bobbing boats, illustrated woods, landmark massing (campaniles,
+battlements, lighthouses), all draped over real elevation data on a warm-paper
+isometric slab. Serif street-name and landmark labels (toggleable), PNG export,
+auto-rotate, dusk mode, circling gulls, and the camera lives in the URL hash
+(`?still=1` freezes motion for deterministic exports).
 
 ## The style is the research
 
