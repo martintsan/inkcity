@@ -153,23 +153,27 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [ ] facade 类型系统 + 规则引擎：build 里 `styles.rules`（if type/use/name/
   minLevels/nearStreet → set facade/roof/…）+ 单栋 overrides；先实现
   house/painted/brick/stucco/timber/shophouse/office/plain 八种 shader 变体。
-- [ ] painted（Ligurian）细节：窄窗、painted surrounds + quoins（转角石）、
+- [x] painted（Ligurian）细节：窄窗、painted surrounds + quoins（转角石）、
   百叶开/合比例（shutterOpen）、louvred 百叶纹。
-- [ ] 阳台（some/all）：窗下栏杆带；cornices/trim：层线带 + 檐口线；
+- [x] 阳台（some/all）：窗下栏杆带；cornices/trim：层线带 + 檐口线；
   glazing bars 窗棂。
-- [ ] 店铺改 POI 驱动（named shop 才开）+ fascia 招牌文字（canvas texture，
-  OSM name）+ 雨棚条纹/深度参数。
-- [ ] 屋顶：读 OSM `roof:shape`；ridge long/short/street（street=平行最近道路）；
-  eaves 参数；平屋顶 parapet + 屋顶设备（水箱/空调块）；坡屋顶烟囱。
-- [ ] roofTex 程序纹理：kawara 垄 / pantile 波 / slate 带 / tiles 格 / copper 缝。
+- [x] 店铺改 POI 驱动（named shop 才开，Portofino 23 家）+ fascia 招牌文字
+  （canvas texture，OSM name，贴临街面、随墙基高程）。
+  - [ ] 余：雨棚条纹/深度参数。
+- [x] 屋顶：读 OSM `roof:shape`（mansard→hipped 45°、pyramidal 等）；
+  ridge long/short/street（street=平行最近道路）；eaves 参数；平屋顶 parapet +
+  屋顶设备（水箱/空调块）；坡屋顶烟囱。
+- [x] roofTex 程序纹理：kawara 垄 / pantile 波 / slate 带 / tiles 格 / copper 缝
+  （按瓦色暖冷自动选 pantile/slate，style.roof.tex 可覆盖）。
 - [ ] 著名建筑不裁切：prep 对 named/landmark 建筑跳过 clip（fetch margin 已够）。
-- [ ] 笔触与 wash：ink shell/边线逐顶点确定性 jitter（wobble ≈0.06m）；
+- [x] 笔触与 wash：ink shell/边线逐顶点确定性 jitter（wobble ≈0.06m）；
   toon/facade 填充加双尺度 value-noise mottling + grain（±3% 亮度）。
 
 ## P5 · 地面与街道生活
 
-- [ ] 投影 castShadow：建筑/树/船沿太阳方向投在地面的扁平静影多边形
-  （合并 decal，纸色加深 12%），grounding 观感关键。
+- [x] 投影 castShadow：建筑/树/船沿太阳方向投在地面的扁平静影多边形
+  （合并 decal，半透明深色 16%；MultiplyBlending 在透明 canvas 下表现异常，弃），
+  grounding 观感关键。
 - [ ] 铺装四式：slabs 错缝 / ishidatami / tiles / grid，用于步行区与广场
   （shader 或 canvas texture 贴 ribbon）。
 - [ ] 路灯 instanced 沿路 auto；咖啡桌 + 遮阳伞在 cafe/bar/restaurant POI 前。

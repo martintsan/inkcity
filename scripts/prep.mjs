@@ -61,7 +61,7 @@ for (const el of data.elements) {
       if (!inPlot(c0) && areaOf(ring) < 0.4 * areaOf(ring0)) continue;
       const box = obb(ring);
       if (!box || box.L < 3 || box.W < 3) continue;
-      buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '', amenity: t.amenity || '', historic: t.historic || '', man_made: t.man_made || '' });
+      buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '', amenity: t.amenity || '', historic: t.historic || '', man_made: t.man_made || '', roofShape: t['roof:shape'] || '' });
     }
   }
   if (t.natural === 'water' || t.waterway === 'riverbank' || t.water) {
@@ -84,6 +84,17 @@ for (const el of data.elements) {
     const p = local(el.lat, el.lon);
     if (inPlot(p)) trees.push([+p[0].toFixed(2), +p[1].toFixed(2), parseFloat(t.height) || 0, t.species || t.genus || '']);
   }
+}
+// named shops drive shopfronts + fascia signs (POI-driven, from the map)
+for (const el of data.elements) {
+  const t = el.tags || {};
+  if (!t.name || !(t.shop || ['cafe', 'bar', 'restaurant', 'ice_cream'].includes(t.amenity))) continue;
+  let p;
+  if (el.type === 'node') p = local(el.lat, el.lon);
+  else { const rings = ringsOf(el); if (!rings.length) continue; p = centroid(rings[0]); }
+  let best = null;
+  for (const b of buildings) { const c = centroid(b.ring); const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < 12 && (!best || d < best.d)) best = { b, d }; }
+  if (best) { best.b.shopName = t.name; best.b.cafe = ['cafe', 'bar', 'restaurant', 'ice_cream'].includes(t.amenity) ? t.amenity : ''; }
 }
 // ground-floor shopfronts only where a building actually faces a street
 for (const b of buildings) {

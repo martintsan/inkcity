@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- P4 slice 1 — painted Ligurian facades: narrow windows with painted surrounds,
+  quoins, louvred shutters with an open/closed share, cornice + string course,
+  glazing bars; balconies (some/all) with slab + balusters.
+- P4 slice 2 — roof vocabulary: OSM roof:shape (mansard/pyramidal/…), ridge
+  long/short/street, eaves param, chimneys, flat-roof parapets + rooftop units,
+  procedural roof textures (pantile/slate/kawara/tiles/copper).
+- P4 slice 3 — POI-driven shopfronts (named shops only) + fascia sign boards
+  from OSM names on the street face; cast-shadow decals for buildings/trees;
+  ink wobble + two-scale wash mottling/grain on every fill.
+- Fixes along the way: mergeGeometries index/uv consistency; sign normals respect
+  ring winding; sign height follows the wall base on slopes.
+
 ## 0.3.1
 
 - Reflections no longer mirror the label/gull overlay layer (layer 1 excluded
