@@ -15,8 +15,17 @@ const PAPER = DATA.palette.ground;
 const STILL = new URLSearchParams(location.search).has('still'); // frozen time for deterministic exports
 let statsDone = false;
 
-/* elevation grid (scripts/terrain.mjs); flat when absent */
+/* elevation grid (scripts/terrain.mjs); flat when absent.
+ * Plateau towns (Gion sits at ~53 m a.s.l.) must not float 53 m above the
+ * slab: anchor the grid's lowest point to 0 when the terrain never reaches
+ * sea level, and keep 0 = sea level where it does (Portofino). */
 const ELEV = DATA.elev || null;
+let ELEV0 = 0;
+if (ELEV) {
+  let mn = 1e9;
+  for (const row of ELEV.grid) for (const v of row) if (v < mn) mn = v;
+  if (mn > 0) ELEV0 = mn;
+}
 function elevAt(x, y) {
   if (!ELEV) return 0;
   const { half: gh, step, grid } = ELEV;
@@ -24,7 +33,7 @@ function elevAt(x, y) {
   const fy = Math.max(0, Math.min(grid.length - 1.001, (y + gh) / step));
   const ix = Math.floor(fx), iy = Math.floor(fy), rx = fx - ix, ry = fy - iy;
   return grid[iy][ix] * (1 - rx) * (1 - ry) + grid[iy][ix + 1] * rx * (1 - ry)
-    + grid[iy + 1][ix] * (1 - rx) * ry + grid[iy + 1][ix + 1] * rx * ry;
+    + grid[iy + 1][ix] * (1 - rx) * ry + grid[iy + 1][ix + 1] * rx * ry - ELEV0;
 }
 
 /* ---- renderer / scene / camera ------------------------------------------ */

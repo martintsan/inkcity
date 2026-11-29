@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.2
+
+- Elevation baseline anchoring: a plateau plot (Gion sits at ~53 m a.s.l.) no
+  longer floats 53 m above its slab — when the grid never reaches sea level,
+  its lowest point is anchored to 0; coastal plots (Portofino) are untouched.
+  This was the same "soil section too tall" bug in its worst form: the raw
+  altitude turned the section skirt into a 50+ m wall.
+- Gion demo rebuilt with the v0.12.1 zoom-to-cursor and this fix
+  (`dist/gion.html` shipped alongside Portofino); demo assets refreshed.
+
 ## 0.12.1
 
 - Zoom now anchors under the cursor / pinch point (`OrbitControls.zoomToCursor`,
