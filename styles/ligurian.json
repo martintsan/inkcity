@@ -21,5 +21,14 @@
     { "id": "harbour", "label": "Harbour", "t": [20, -50], "zoom": 3.0, "dir": [1, 1] },
     { "id": "fromsea", "label": "From the sea", "t": [0, 15], "zoom": 2.4, "dir": [-1, -1] },
     { "id": "quay", "label": "Quay street", "t": [25, -45], "zoom": 5.5, "dir": [-0.4, -1] }
+  ],
+  "notes": [
+    { "title": "Painted colourwashes", "text": "Wall colours follow photographs of the seafront on a clear day: ochres, pinks and Pompeian reds with green shutters. Applied per building from a photo survey, not surveyed unit by unit, so the exact hues are illustrative." },
+    { "title": "What is measured", "text": "Footprints, storeys, the coastline, streets, named shops, woods and trees come from OpenStreetMap; the hill from public-domain elevation tiles." },
+    { "title": "What is illustrative", "text": "Harbour boats and bollards, the piazza paving pattern, scattered woodland trees and the evening lights are drawn to read true, not mapped." }
+  ],
+  "credits": [
+    { "label": "OpenStreetMap contributors (ODbL)", "url": "https://www.openstreetmap.org/copyright" },
+    { "label": "AWS Terrain Tiles (elevation)", "url": "https://registry.opengeoengineering.org/datasets/s3/elevation-terrarium" }
   ]
 }

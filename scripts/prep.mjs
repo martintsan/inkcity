@@ -123,6 +123,7 @@ for (const poly of woodPolys) {
 // illustrative boats moored along the quay — after the sea is derived, on the
 // side of the edge that stays in the water, only where buildings stand nearby.
 const boats = [];
+const quays = [];
 for (const poly of water) {
   for (let i = 0; i < poly.length - 1 && boats.length < 40; i++) {
     const [ax, ay] = poly[i], [bx, by] = poly[i + 1];
@@ -141,6 +142,11 @@ for (const poly of water) {
       const px = ax + (bx - ax) * t + nx * s * 4.5, py = ay + (by - ay) * t + ny * s * 4.5;
       if (!inPlot([px, py]) || !inPoly([px, py], poly)) continue;
       boats.push({ x: +px.toFixed(2), y: +py.toFixed(2), a: +a.toFixed(2), l: 6 + ((i + k) % 4), k: (i + k) % 5 });
+    }
+    // mooring bollards along the quay edge that just earned boats
+    for (let bt = 2; bt < len - 1 && quays.length < 70; bt += 4.5) {
+      const qx = ax + Math.cos(a) * bt - nx * s * 0.7, qy = ay + Math.sin(a) * bt - ny * s * 0.7;
+      if (inPlot([qx, qy])) quays.push({ x: +qx.toFixed(2), y: +qy.toFixed(2) });
     }
   }
 }
@@ -165,7 +171,7 @@ for (const el of data.elements) {
 
 const scene = {
   meta: { lat: m.lat, lon: m.lon, size, half, place: opt('place', m.place || ''), level: 3.2 },
-  buildings, water, lawns, trees, boats, pois, elev,
+  buildings, water, lawns, trees, boats, pois, quays, elev,
   roads, paths: [], species: ['Woodland'],
 };
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });

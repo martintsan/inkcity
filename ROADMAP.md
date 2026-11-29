@@ -188,7 +188,8 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
   偏移，行人走动微浮；数量按路长密度：Portofino 4 车/56 人/9 车自行车，
   车少符合限行村事实）；?still=1 冻结。
   - [ ] 余：taxi share、crowd 倍率、wet 时雨伞。
-- [ ] 码头/栈桥几何（man_made=pier）+ 系船柱；船改码头成排系泊 + 锚地散点。
+- [x] 系船柱（prep 沿成船码头边每 ~4.5m 产出，instanced）。
+  - [ ] 余：man_made=pier 独立栈桥几何（需 fetch 扩展）；船改垂直系泊成排。
 
 ## P6 · 氛围：季节、天气、水、相机、图例
 
@@ -209,8 +210,9 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [x] 命名相机视图：style.views（t/zoom/dir）+ 工具栏循环键 + `?view=id`；
   900ms 缓动过渡；Portofino 三视角 Harbour / From the sea / Quay street；
   控制台相机读数：hash 已含 p/z/t。
-- [ ] legend/notes/credits 面板：icon+count+source+相机跳转；notes 对话框；
-  可选旗徽。
+- [x] legend/notes/credits 面板：页脚 “notes & sources” →对话框（实测 vs
+  示意说明、带链接的 credits），`?about=1` 直达；style.notes/credits 配置。
+  - [ ] 余：季节/节庆 note 强制 source（schema）；旗徽；图例计数 chips。
 
 ## P7 · 逐地地标手搭与研究工作流
 

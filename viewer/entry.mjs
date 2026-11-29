@@ -1005,6 +1005,18 @@ let boatTick = () => {};
   boatTick(0);
 }
 
+/* ---- mooring bollards along the quay ------------------------------------ */
+if ((DATA.quays || []).length) {
+  const dummy = new THREE.Object3D();
+  const bs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.19, 0.75, 8), toon(0x3a342c), DATA.quays.length);
+  DATA.quays.forEach((q, i) => {
+    dummy.position.set(q.x, elevAt(q.x, q.y) + 0.38, q.y);
+    dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    bs.setMatrixAt(i, dummy.matrix);
+  });
+  scene.add(bs);
+}
+
 /* ---- water ripples: a few light streaks (the layer drifts) -------------- */
 let rippleMesh = null;
 {
@@ -1154,12 +1166,12 @@ const T = {
   en: { region: 'Ink City · from OpenStreetMap', hint: 'drag to turn · scroll to zoom',
     foot1: 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Ink City engine: MIT.',
     foot2: 'self-contained · opens from disk', png: '⤓ PNG', spin: '↻ spin', labels: 'Aa labels', dusk: '☾ dusk',
-    view: '◎ view', rain: '☂ rain',
+    view: '◎ view', rain: '☂ rain', about: 'notes & sources',
     status: (b, t, s) => `${b} buildings · ${t} trees · ${s} m plot` },
   zh: { region: 'Ink City · 来自 OpenStreetMap', hint: '拖动旋转 · 滚轮缩放',
     foot1: '地图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 贡献者（ODbL）。Ink City 引擎：MIT。',
     foot2: '单文件 · 可离线打开', png: '⤓ 导出', spin: '↻ 旋转', labels: 'Aa 标注', dusk: '☾ 黄昏',
-    view: '◎ 视角', rain: '☂ 雨',
+    view: '◎ 视角', rain: '☂ 雨', about: '说明与来源',
     status: (b, t, s) => `${b} 栋建筑 · ${t} 棵树 · ${s} 米见方` },
 }[LANG];
 document.documentElement.lang = LANG;
@@ -1226,6 +1238,23 @@ function writeHash() {
   history.replaceState(null, '', `#p=${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}&z=${camera.zoom.toFixed(2)}${ts}`);
 }
 controls.addEventListener('end', writeHash);
+
+/* ---- notes & credits dialog ---------------------------------------------- */
+{
+  const bAb = $('b-about');
+  if ((DATA.notes || []).length || (DATA.credits || []).length) {
+    bAb.style.display = '';
+    bAb.textContent = T.about;
+    $('dlg-title').textContent = T.about;
+    const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    $('dlg-body').innerHTML = (DATA.notes || []).map(n =>
+      `<h3>${esc2(n.title)}</h3><p>${esc2(n.text)}${(n.links || []).map(l => ` <a href="${esc2(l.url)}" target="_blank" rel="noopener">${esc2(l.label)} ↗</a>`).join('')}</p>`
+    ).join('') + ((DATA.credits || []).length ? `<h3>Credits</h3><p>${DATA.credits.map(c => `<a href="${esc2(c.url)}" target="_blank" rel="noopener">${esc2(c.label)}</a>`).join(' · ')}</p>` : '');
+    bAb.addEventListener('click', () => $('dlg').showModal());
+    $('dlg-x').addEventListener('click', () => $('dlg').close());
+    if (new URLSearchParams(location.search).has('about')) $('dlg').showModal();
+  }
+}
 
 /* ---- named views + rain toggle ------------------------------------------ */
 const bVi = $('b-view'), bWx = $('b-wx');

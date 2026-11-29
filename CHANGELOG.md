@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- Notes & sources dialog: footer “notes & sources” opens a paper card with
+  measured-vs-illustrative notes and linked credits (`style.notes/credits`,
+  deep-link with `?about=1`).
+- Mooring bollards: instanced posts along quay edges that earned boats
+  (prep emits ~4.5 m spacing; 51 in Portofino).
+
 ## 0.10.0
 
 - Named camera views: `style.views` (t/zoom/dir), a cycling toolbar chip and
