@@ -43,7 +43,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 </style></head><body>
 <canvas id="gl"></canvas>
 <div id="head" class="panel"><div class="region" id="region"></div><h1 id="title"></h1><div id="status"></div></div>
-<div id="tools" class="panel"><button id="b-png" title="Export a PNG of the current view"></button><button id="b-spin" title="Auto-rotate"></button><button id="b-labels" title="Street and place labels"></button><button id="b-dusk" title="Dusk light"></button><button id="b-season" title="Season" style="display:none"></button></div>
+<div id="tools" class="panel"><button id="b-png" title="Export a PNG of the current view"></button><button id="b-spin" title="Auto-rotate"></button><button id="b-labels" title="Street and place labels"></button><button id="b-dusk" title="Dusk light"></button><button id="b-view" title="Named views" style="display:none"></button><button id="b-wx" title="Weather" style="display:none"></button><button id="b-season" title="Season" style="display:none"></button></div>
 <div id="hint"></div>
 <div id="foot" class="panel"><span id="foot1"></span><span id="foot2"></span></div>
 <script>window.addEventListener('error',e=>{var s=document.getElementById('status');if(s)s.textContent='ERR: '+(e.message||'')+' :'+e.lineno;document.title='ERR '+(e.message||'');});window.__DATA__=${JSON.stringify(data).replace(/</g, '\\u003c')};</script>

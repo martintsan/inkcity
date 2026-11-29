@@ -15,5 +15,11 @@
     { "if": { "type": "church|cathedral|chapel" }, "set": { "facade": "plain" } },
     { "if": { "minLevels": 6 }, "set": { "facade": "brick" } }
   ],
-  "season": "summer", "seasons": ["summer", "autumn", "winter"]
+  "season": "summer", "seasons": ["summer", "autumn", "winter"],
+  "wx": ["none", "rain"],
+  "views": [
+    { "id": "harbour", "label": "Harbour", "t": [20, -50], "zoom": 3.0, "dir": [1, 1] },
+    { "id": "fromsea", "label": "From the sea", "t": [0, 15], "zoom": 2.4, "dir": [-1, -1] },
+    { "id": "quay", "label": "Quay street", "t": [25, -45], "zoom": 5.5, "dir": [-0.4, -1] }
+  ]
 }

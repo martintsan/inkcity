@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0
+
+- Named camera views: `style.views` (t/zoom/dir), a cycling toolbar chip and
+  `?view=id`; 900 ms eased fly-to transitions. Portofino ships Harbour,
+  From the sea and Quay street.
+- Rain weather: slanted streaks that follow the view centre, and half the
+  pedestrians raise coloured umbrellas; toggle chip + `?wx=rain`; frozen
+  deterministic by `?still=1`.
+- `build` passes `wx` and `views` through; ligurian ships both.
+
 ## 0.9.0
 
 - Facade rule engine: `style.rules` (first match wins: `if` type/name regex,

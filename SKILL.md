@@ -70,11 +70,11 @@ are the same pipeline taken apart.
    `node SKILL_DIR/scripts/publish.mjs --data work/render.json --out dist/index.html`
    Bundles three.js + the scene into one self-contained HTML: drag to orbit, wheel to
    zoom, warm paper + dot grid, serif title, OSM credit; toolbar with PNG export,
-   auto-rotate, a street/landmark label toggle, dusk mode and a season chip
-   (from `style.seasons`, e.g. ☀→🍂→❄); the camera is stored in
-   the URL hash so a view can be shared (`?dusk=1` opens at dusk, `?season=winter`
-   opens in winter, `?still=1` freezes the boats/ripples/people/gulls for
-   deterministic screenshots).
+   auto-rotate, a street/landmark label toggle, dusk mode, a season chip
+   (from `style.seasons`, e.g. ☀→🍂→❄), named views and rain (from
+   `style.views` / `style.wx`); the camera is stored in the URL hash so a view
+   can be shared (`?dusk=1` dusk, `?season=winter`, `?view=harbour`,
+   `?wx=rain`, `?still=1` freezes motion for deterministic screenshots).
 
 6. **Check and deliver.**
    `node SKILL_DIR/scripts/check.mjs --page dist/index.html --out work/check.png`

@@ -195,8 +195,8 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [x] 四季（叶色 + 冬雪）：style.seasons 配置；树冠四套叶色（春含花信粉、
   秋橙、冬霜绿）；winter 时纸面/草地/林地/屋顶/路面按系数泛白（统一
   applyLook：dusk×winter 组合）；工具栏季节循环键 + `?season=` URL 参数。
-  - [ ] 余：天气 wx（rain/snow/petals/fluff、雨伞、haze）、冰面、
-    每条 season/occasion note 带 source。
+  - [x] 天气（部分）：rain（斜雨丝跟随视域 + 半数行人撑彩伞，`?wx=rain`）。
+    余：snow/petals/fluff、haze、冰面、雨伞颜色入 style。
 - [ ] 树形 7 种 instanced 变体 + 物种规则（Portofino：伞松 + 柏柱）+
   mix/share；照片补树 extra。
 - [x] 水升级：岸边浅→深处加深的 wash（顶点色网格，2m 格距距岸距离场）；
@@ -206,8 +206,9 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [ ] 夜/节庆：occasion decor（灯笼/串灯）+ crowd；每条 season/occasion
   note 必须带 source/url（schema 强制）。
 - [x] 命名相机视图的前置：URL hash 支持 target（`&t=x,z`），writeHash 同步。
-- [ ] 命名相机视图（iso/cinematic/street/bird）+ 开场 cinematic + 视图 chips；
-  控制台相机读数便于取视图。
+- [x] 命名相机视图：style.views（t/zoom/dir）+ 工具栏循环键 + `?view=id`；
+  900ms 缓动过渡；Portofino 三视角 Harbour / From the sea / Quay street；
+  控制台相机读数：hash 已含 p/z/t。
 - [ ] legend/notes/credits 面板：icon+count+source+相机跳转；notes 对话框；
   可选旗徽。
 

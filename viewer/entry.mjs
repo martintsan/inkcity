@@ -95,6 +95,8 @@ diffuseColor.rgb *= 0.95 + 0.07*mot + 0.02*(h21(gl_FragCoord.xy)-0.5);`);
 const duskSwap = [], duskUniforms = [], reflectors = [];
 const SEASONS = (DATA.seasons && DATA.seasons.length && DATA.seasons) || [DATA.season || 'summer'];
 let season = new URLSearchParams(location.search).get('season') || DATA.season || SEASONS[0];
+let wxMode = new URLSearchParams(location.search).get('wx') === 'rain' ? 'rain' : 'none';
+let tween = null;
 function palMat(role, color, winterK = 0) {
   const m = toon(color);
   const d = DATA.paletteDusk || {};
@@ -652,6 +654,11 @@ let lifeTick = () => {};
   const pedHead = im(sph, toon(0xd9b48f), peds.length);
   const bikeFrame = im(unit.clone(), toon(0x2a2620), bikes.length);
   const bikeRider = im(unit.clone(), toon(0xffffff), bikes.length);
+  const umbMat = toon(0xffffff);
+  const umbrellas = im(new THREE.ConeGeometry(0.55, 0.3, 8), umbMat, peds.length);
+  const umbCols = ['#b8483b', '#2f5f8a', '#337446', '#e8e2d0'];
+  peds.forEach((c, i) => umbrellas.setColorAt(i, col.set(umbCols[i % umbCols.length])));
+  if (umbrellas.count) umbrellas.instanceColor.needsUpdate = true;
   cars.forEach((c, i) => carBody.setColorAt(i, col.set(carCols[i % carCols.length])));
   peds.forEach((c, i) => pedTorso.setColorAt(i, col.set(clothCols[i % clothCols.length])));
   bikes.forEach((c, i) => bikeRider.setColorAt(i, col.set(clothCols[(i + 3) % clothCols.length])));
@@ -675,6 +682,9 @@ let lifeTick = () => {};
       dummy.rotation.set(0, s.th, 0);
       dummy.position.set(s.x, s.g + 0.98 + bob, s.y); dummy.scale.set(0.42, 0.9, 0.34); dummy.updateMatrix(); pedTorso.setMatrixAt(i, dummy.matrix);
       dummy.position.set(s.x, s.g + 1.62 + bob, s.y); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); pedHead.setMatrixAt(i, dummy.matrix);
+      if (wxMode === 'rain' && i % 2 === 0) { dummy.position.set(s.x, s.g + 1.98 + bob, s.y); dummy.scale.set(1, 1, 1); }
+      else { dummy.position.set(0, -60, 0); dummy.scale.set(0.001, 0.001, 0.001); }
+      dummy.updateMatrix(); umbrellas.setMatrixAt(i, dummy.matrix);
     });
     bikes.forEach((a, i) => {
       const s = place(a, t, Math.min(1.0, a.p.w * 0.5 - 0.3) || 0.6);
@@ -682,7 +692,7 @@ let lifeTick = () => {};
       dummy.position.set(s.x, s.g + 0.42, s.y); dummy.scale.set(1.5, 0.14, 0.35); dummy.updateMatrix(); bikeFrame.setMatrixAt(i, dummy.matrix);
       dummy.position.set(s.x, s.g + 1.05, s.y); dummy.scale.set(0.4, 0.85, 0.32); dummy.updateMatrix(); bikeRider.setMatrixAt(i, dummy.matrix);
     });
-    for (const m of [carBody, carCab, pedTorso, pedHead, bikeFrame, bikeRider]) { if (m.count) m.instanceMatrix.needsUpdate = true; }
+    for (const m of [carBody, carCab, pedTorso, pedHead, bikeFrame, bikeRider, umbrellas]) { if (m.count) m.instanceMatrix.needsUpdate = true; }
   };
   lifeTick(0);
   for (const m of [carBody, pedTorso, bikeRider]) if (m && m.count && m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -1070,6 +1080,31 @@ function textSprite(text, { font = 'italic 52px Georgia, serif', color = '#2a262
   }
 }
 
+/* ---- rain: slanted streaks that follow the view -------------------------- */
+let rainMesh = null, rainArr = null, rainDrops = [];
+if ((DATA.wx || []).includes('rain')) {
+  let s2 = 31;
+  const r2 = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 420; i++) rainDrops.push({ x0: (r2() * 2 - 1) * 70, z0: (r2() * 2 - 1) * 70, ph: r2() * 42, sp: 26 + r2() * 10 });
+  rainArr = new Float32Array(rainDrops.length * 6);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(rainArr, 3));
+  rainMesh = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x9fb4bd, transparent: true, opacity: 0.5 }));
+  rainMesh.visible = wxMode === 'rain';
+  scene.add(rainMesh);
+}
+function updateRain(t) {
+  if (!rainMesh) return;
+  const cx = controls.target.x, cz = controls.target.z;
+  rainDrops.forEach((d, i) => {
+    const y = 42 - ((t * d.sp + d.ph) % 42);
+    const x = cx + d.x0 + (42 - y) * 0.22, z = cz + d.z0;
+    rainArr[i * 6] = x; rainArr[i * 6 + 1] = y; rainArr[i * 6 + 2] = z;
+    rainArr[i * 6 + 3] = x - 0.3; rainArr[i * 6 + 4] = y - 1.3; rainArr[i * 6 + 5] = z;
+  });
+  rainMesh.geometry.attributes.position.needsUpdate = true;
+}
+
 /* ---- gulls: three ink strokes circling the plot ------------------------- */
 const gulls = [];
 {
@@ -1119,10 +1154,12 @@ const T = {
   en: { region: 'Ink City · from OpenStreetMap', hint: 'drag to turn · scroll to zoom',
     foot1: 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Ink City engine: MIT.',
     foot2: 'self-contained · opens from disk', png: '⤓ PNG', spin: '↻ spin', labels: 'Aa labels', dusk: '☾ dusk',
+    view: '◎ view', rain: '☂ rain',
     status: (b, t, s) => `${b} buildings · ${t} trees · ${s} m plot` },
   zh: { region: 'Ink City · 来自 OpenStreetMap', hint: '拖动旋转 · 滚轮缩放',
     foot1: '地图数据 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 贡献者（ODbL）。Ink City 引擎：MIT。',
     foot2: '单文件 · 可离线打开', png: '⤓ 导出', spin: '↻ 旋转', labels: 'Aa 标注', dusk: '☾ 黄昏',
+    view: '◎ 视角', rain: '☂ 雨',
     status: (b, t, s) => `${b} 栋建筑 · ${t} 棵树 · ${s} 米见方` },
 }[LANG];
 document.documentElement.lang = LANG;
@@ -1190,6 +1227,45 @@ function writeHash() {
 }
 controls.addEventListener('end', writeHash);
 
+/* ---- named views + rain toggle ------------------------------------------ */
+const bVi = $('b-view'), bWx = $('b-wx');
+function applyView(v, instant) {
+  const K = half * 2.2, dl = Math.hypot(v.dir[0], v.dir[1]) || 1;
+  const tp = new THREE.Vector3(v.t[0] + v.dir[0] / dl * K, K * 0.95, v.t[1] + v.dir[1] / dl * K);
+  const tt = new THREE.Vector3(v.t[0], elevAt(v.t[0], v.t[1]), v.t[1]);
+  const tz = v.zoom || 2.5;
+  if (instant || STILL) { camera.position.copy(tp); controls.target.copy(tt); camera.zoom = tz; camera.updateProjectionMatrix(); controls.update(); }
+  else tween = { t0: performance.now(), dur: 900, fp: camera.position.clone(), tp, ft: controls.target.clone(), tt, fz: camera.zoom, tz };
+}
+{
+  const views = DATA.views || [];
+  if (views.length) {
+    let ix = -1;
+    bVi.style.display = '';
+    bVi.textContent = T.view;
+    bVi.addEventListener('click', () => {
+      ix = (ix + 1) % views.length;
+      bVi.textContent = '◎ ' + views[ix].label;
+      bVi.classList.toggle('on', ix >= 0);
+      applyView(views[ix]);
+    });
+    const vpar = new URLSearchParams(location.search).get('view');
+    const v0 = vpar && views.find(x => x.id === vpar);
+    if (v0) { ix = views.indexOf(v0); bVi.textContent = '◎ ' + v0.label; bVi.classList.add('on'); applyView(v0, true); }
+  }
+  if (rainMesh) {
+    bWx.style.display = '';
+    bWx.textContent = T.rain;
+    bWx.classList.toggle('on', wxMode === 'rain');
+    bWx.addEventListener('click', () => {
+      wxMode = wxMode === 'rain' ? 'none' : 'rain';
+      rainMesh.visible = wxMode === 'rain';
+      bWx.classList.toggle('on', wxMode === 'rain');
+      if (STILL) { updateRain(0); lifeTick(0); }
+    });
+  }
+}
+
 /* ---- resize / loop ------------------------------------------------------ */
 function resize() {
   const a = innerWidth / innerHeight;
@@ -1207,7 +1283,20 @@ function animate(t) {
     g.position.set(Math.cos(a) * (60 + i * 18), 46 + i * 7 + Math.sin(t * 0.7 + i) * 2, Math.sin(a) * (60 + i * 18));
   });
 }
-renderer.setAnimationLoop(() => { controls.update(); animate(STILL ? 0 : performance.now() / 1000); renderer.render(scene, camera);
+renderer.setAnimationLoop(() => {
+  if (tween) {
+    const k = Math.min(1, (performance.now() - tween.t0) / tween.dur);
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    camera.position.lerpVectors(tween.fp, tween.tp, e);
+    controls.target.lerpVectors(tween.ft, tween.tt, e);
+    camera.zoom = tween.fz + (tween.tz - tween.fz) * e;
+    camera.updateProjectionMatrix();
+    if (k >= 1) tween = null;
+  }
+  controls.update();
+  animate(STILL ? 0 : performance.now() / 1000);
+  if (wxMode === 'rain') updateRain(STILL ? 0 : performance.now() / 1000);
+  renderer.render(scene, camera);
   if (!statsDone && new URLSearchParams(location.search).has('stats')) {
     document.getElementById('status').textContent += ` · ${renderer.info.render.calls} draw calls`;
     statsDone = true;
