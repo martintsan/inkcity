@@ -545,6 +545,89 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
   }
 }
 
+/* ---- street life: pedestrians, cyclists and cars (instanced, moving) ---- */
+let lifeTick = () => {};
+{
+  const paths = [];
+  for (const r of DATA.roads || []) {
+    let acc = 0; const segs = [];
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const a = r.pts[i], b = r.pts[i + 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d < 0.05) continue;
+      segs.push({ a, b, d, acc }); acc += d;
+    }
+    if (acc > 15 && segs.length) paths.push({ kind: r.kind, len: acc, segs, w: r.w });
+  }
+  const at = (p, s) => {
+    s = ((s % p.len) + p.len) % p.len;
+    let g = p.segs[p.segs.length - 1];
+    for (const q of p.segs) if (s >= q.acc && s < q.acc + q.d) { g = q; break; }
+    const t = (s - g.acc) / g.d;
+    return { x: g.a[0] + (g.b[0] - g.a[0]) * t, y: g.a[1] + (g.b[1] - g.a[1]) * t, ux: (g.b[0] - g.a[0]) / g.d, uy: (g.b[1] - g.a[1]) / g.d };
+  };
+  let seed = 101; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const mk = (pool, n, sp) => {
+    const list = [], usable = pool.filter(p => p.len > 25);
+    for (let i = 0; i < n && usable.length; i++) {
+      const p = usable[Math.floor(rnd() * usable.length)];
+      list.push({ p, s0: rnd() * p.len, v: (0.7 + rnd() * 0.6) * sp, dir: rnd() < 0.5 ? 1 : -1, ph: rnd() * 6.28, o: rnd() - 0.5 });
+    }
+    return list;
+  };
+  const motor = paths.filter(p => p.kind === 'motor'), walkable = paths.filter(p => p.kind !== 'motor');
+  const mLen = motor.reduce((s, p) => s + p.len, 0), wLen = walkable.reduce((s, p) => s + p.len, 0);
+  const cars = mk(motor, Math.min(24, Math.round(mLen / 70)), 5.5);
+  const peds = mk(walkable, Math.min(90, Math.round(wLen / 26)), 1.15);
+  const bikes = mk(walkable, Math.min(12, Math.round(wLen / 160)), 2.8);
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const sph = new THREE.SphereGeometry(0.17, 8, 6);
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  const carCols = ['#b8483b', '#2f5f8a', '#3a4a5a', '#f3efe4', '#7a5a3a', '#556b5a', '#c9a227'];
+  const clothCols = ['#b8483b', '#2f5f8a', '#337446', '#9f6554', '#526e75', '#e8e2d0', '#7a4a6b'];
+  const im = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); if (n) scene.add(m); return m; };
+  const carBody = im(unit.clone(), toon(0xffffff), cars.length);
+  const carCab = im(unit.clone(), toon(0x32404e), cars.length);
+  const pedTorso = im(unit.clone(), toon(0xffffff), peds.length);
+  const pedHead = im(sph, toon(0xd9b48f), peds.length);
+  const bikeFrame = im(unit.clone(), toon(0x2a2620), bikes.length);
+  const bikeRider = im(unit.clone(), toon(0xffffff), bikes.length);
+  cars.forEach((c, i) => carBody.setColorAt(i, col.set(carCols[i % carCols.length])));
+  peds.forEach((c, i) => pedTorso.setColorAt(i, col.set(clothCols[i % clothCols.length])));
+  bikes.forEach((c, i) => bikeRider.setColorAt(i, col.set(clothCols[(i + 3) % clothCols.length])));
+  const place = (a, t, oScale) => {
+    const s = a.s0 + a.v * t * a.dir;
+    const q = at(a.p, s);
+    const rx = q.uy * a.dir, ry = -q.ux * a.dir; // right of travel
+    const o = a.o * oScale;
+    return { x: q.x + rx * o, y: q.y + ry * o, th: Math.atan2(-q.uy * a.dir, q.ux * a.dir), g: elevAt(q.x + rx * o, q.y + ry * o) };
+  };
+  lifeTick = t => {
+    cars.forEach((a, i) => {
+      const s = place(a, t, Math.min(1.5, a.p.w * 0.5 - 0.7) || 1);
+      dummy.rotation.set(0, s.th, 0);
+      dummy.position.set(s.x, s.g + 0.45, s.y); dummy.scale.set(3.3, 0.6, 1.5); dummy.updateMatrix(); carBody.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x - Math.cos(s.th) * 0.25, s.g + 0.98, s.y + Math.sin(s.th) * 0.25); dummy.scale.set(1.6, 0.5, 1.3); dummy.updateMatrix(); carCab.setMatrixAt(i, dummy.matrix);
+    });
+    peds.forEach((a, i) => {
+      const s = place(a, t, Math.min(1.0, a.p.w * 0.5 - 0.25) || 0.6);
+      const bob = Math.sin(t * 5 + a.ph) * 0.04;
+      dummy.rotation.set(0, s.th, 0);
+      dummy.position.set(s.x, s.g + 0.98 + bob, s.y); dummy.scale.set(0.42, 0.9, 0.34); dummy.updateMatrix(); pedTorso.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x, s.g + 1.62 + bob, s.y); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); pedHead.setMatrixAt(i, dummy.matrix);
+    });
+    bikes.forEach((a, i) => {
+      const s = place(a, t, Math.min(1.0, a.p.w * 0.5 - 0.3) || 0.6);
+      dummy.rotation.set(0, s.th, 0);
+      dummy.position.set(s.x, s.g + 0.42, s.y); dummy.scale.set(1.5, 0.14, 0.35); dummy.updateMatrix(); bikeFrame.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x, s.g + 1.05, s.y); dummy.scale.set(0.4, 0.85, 0.32); dummy.updateMatrix(); bikeRider.setMatrixAt(i, dummy.matrix);
+    });
+    for (const m of [carBody, carCab, pedTorso, pedHead, bikeFrame, bikeRider]) { if (m.count) m.instanceMatrix.needsUpdate = true; }
+  };
+  lifeTick(0);
+  for (const m of [carBody, pedTorso, bikeRider]) if (m && m.count && m.instanceColor) m.instanceColor.needsUpdate = true;
+}
+
 /* ---- landmark massing: campanile, battlements, lighthouse ---------------- */
 function campanile(b, base) {
   const { c, ax, L } = b.obb;
@@ -906,7 +989,7 @@ function textSprite(text, { font = 'italic 52px Georgia, serif', color = '#2a262
     labelGroup.add(sp);
   }
   for (const q of DATA.pois || []) {
-    const sp = textSprite(q.name, { font: '600 54px Georgia, serif', color: '#b8483b', dot: '#b8483b', mPerChar: 1.8 });
+    const sp = textSprite(q.name, { font: '600 40px Georgia, serif', color: '#b8483b', dot: '#b8483b', mPerChar: 1.1 });
     sp.position.set(q.x, elevAt(q.x, q.y) + 1.2, q.y);
     labelGroup.add(sp);
   }
@@ -1036,6 +1119,7 @@ function resize() {
 addEventListener('resize', resize); resize();
 function animate(t) {
   boatTick(t);
+  lifeTick(t);
   if (rippleMesh) rippleMesh.position.x = Math.sin(t * 0.25) * 0.6;
   gulls.forEach((g, i) => {
     const a = t * 0.12 + i * 2.1;

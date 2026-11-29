@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Street life: instanced pedestrians, cyclists and cars moving along road
+  polylines (speed by kind, right-hand-lane offset, walking bob, both
+  directions; density scaled by road length — Portofino gets 4 cars, 56
+  pedestrians, 9 bikes). All frozen by `?still=1`.
+- Landmark labels shrunk (40 px, 1.1 m/char) — they no longer overpower the
+  diorama at close zoom.
+
 ## 0.5.0
 
 - P5 slice 1 — paving patterns on footways/squares (slabs running bond,

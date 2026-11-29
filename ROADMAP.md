@@ -179,8 +179,10 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [x] 路灯 instanced 沿路 auto（18m 间隔交替两侧，dusk 灯头暖黄）；
   咖啡桌 + 遮阳伞 + 椅在 cafe/bar/restaurant POI 前（instanced，伞色 per-instance）。
   验证：debug 集中摆放截图确认；真实落点贴街面窄隙，多视角被建筑/树遮挡属正常。
-- [ ] 行人/自行车/车：instanced 小体块沿 road polyline 移动（速度按种类），
-  taxi share、crowd 倍率、wet 时雨伞；?still=1 冻结。
+- [x] 行人/自行车/车：instanced 沿 road polyline 移动（速度按种类，右侧通行
+  偏移，行人走动微浮；数量按路长密度：Portofino 4 车/56 人/9 车自行车，
+  车少符合限行村事实）；?still=1 冻结。
+  - [ ] 余：taxi share、crowd 倍率、wet 时雨伞。
 - [ ] 码头/栈桥几何（man_made=pier）+ 系船柱；船改码头成排系泊 + 锚地散点。
 
 ## P6 · 氛围：季节、天气、水、相机、图例
