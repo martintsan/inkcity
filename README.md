@@ -44,6 +44,12 @@ mullions, sill and its shade, lintel — with per-window blinds, curtains, guard
 and flower boxes, and front doors on the street bay; the finest layers fade out
 with screen-space derivatives instead of moiréing at overview zoom. Small ground
 objects (people, cars, tables, bollards, trees) sit on a soft contact shadow.
+Street life is assembled, not blocked out: walkers have swinging legs and arms
+on a real stride cycle, a height and a wardrobe of their own, and put on coats in
+winter; cars have a body, a narrow glazed greenhouse under a painted roof, four
+wheels on a wheelbase, lamps and a plate, in four body types; harbour boats are
+extruded from a plan outline (transom, fullest beam, sharp stem) with a dark
+well, a mast or cabin, and a line to the nearest bollard.
 3-band toon walls, ink outlines, gabled/hipped roofs that follow the footprint with kawara
 or pantile banding and a ridge cap, paved streets with ink edges — where the map
 says `surface=sett` the lane is stone, where it says asphalt it stays asphalt —
@@ -76,7 +82,7 @@ npm run demo    # full pipeline on Portofino, incl. headless-Chrome check
 ```
 
 CI (GitHub Actions) runs the tests plus an offline pipeline on a synthetic
-fixture and uploads the screenshot. The Portofino demo renders in **127 draw
+fixture and uploads the screenshot. The Portofino demo renders in **206 draw
 calls** (walls merged into one geometry with per-vertex colour attributes;
 roofs, roads, ripples merged; boats instanced). Page chrome: `?lang=zh`.
 

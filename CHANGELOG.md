@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.14.0
+
+Street life and the harbour stop being blocks and become assembled objects.
+
+- **People are articulated.** One figure is now torso, head, hair cap, two legs
+  and two arms — six instanced parts instead of a box and a ball. The legs swing
+  about the hip and the arms answer them counter-phase, on a stride cycle that
+  turns over every ~1.4 m of ground (a step is ~0.7 m, two steps to a cycle),
+  with the bob landing once per step. Each walker owns a height (1.6–1.85 m, and
+  the whole figure scales together so the stride stays proportional to the leg),
+  a skin tone, a hair colour, trousers and a shirt, and some wear a cap. Winter
+  puts coats on the crowd; a share still carry umbrellas in the rain.
+- **Cars are built like cars.** Body, glazed greenhouse, painted roof cap, four
+  wheels on a real wheelbase, headlamps, tail lamps and a rear plate — and four
+  body types (city car, hatchback, estate, panel van) differing in length, body
+  height and how much of the length the cabin claims. The greenhouse is narrower
+  than the body, so a car seen from an isometric height is mostly painted metal
+  with a band of glass down the sides, which is what it actually is.
+- **Bicycles** got their two wheels and a rider with a head.
+- **Boats have a plan shape.** The hull is drawn in outline — squarish transom,
+  widest beam just forward of the stern, a sharp run to the stem — and extruded
+  up, with a dark well inside the gunwale and fore-and-aft deck left at each end.
+  Freeboard stays a constant in metres (only length and beam scale). Launches get
+  a cabin, sailing hulls a mast, and every boat now lies to its nearest bollard
+  with a line that hangs.
+- **The lens opens further.** `maxZoom` was 6, which capped the viewer out short
+  of where all this facade and street detail pays off; it is now 14, roughly
+  "stand in the street" on a 230 m plot.
+
+Draw calls: 206 on the Portofino demo (from 188), still one merged facade mesh
+for the whole village.
+
 ## 0.13.0
 
 Detail layer, first pass: facades and street objects now carry progressive

@@ -1,6 +1,6 @@
 {
   "name": "inkcity",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Hand-drawn isometric city dioramas from OpenStreetMap. Warm paper, flat colour, fine ink — a real z-buffer renderer (no painter-sort artefacts) with research-driven facade detail. MIT.",
   "license": "MIT",
   "type": "module",

@@ -54,7 +54,11 @@ camera.lookAt(0, 0, 0);
 const controls = new OrbitControls(camera, canvas);
 let camFromHash = false;
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.enablePan = false; controls.minZoom = 0.5; controls.maxZoom = 6;
+controls.enablePan = false;
+/* The facade detail is authored to keep paying off as you come in closer, so the
+ * lens opens as far as a single city block fills the screen (the plot is ~230 m
+ * across, so z=14 is roughly "stand in the street"). */
+controls.minZoom = 0.5; controls.maxZoom = 14;
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.zoomToCursor = true; // wheel/pinch zoom anchors under the mouse
 {
@@ -802,6 +806,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
 
 /* ---- street life: pedestrians, cyclists and cars (instanced, moving) ---- */
 let lifeTick = () => {};
+let setLifeColours = () => {};
 {
   const paths = [];
   for (const r of DATA.roads || []) {
@@ -834,66 +839,187 @@ let lifeTick = () => {};
   const cars = mk(motor, Math.min(24, Math.round(mLen / 70)), 5.5);
   const peds = mk(walkable, Math.min(90, Math.round(wLen / 26)), 1.15);
   const bikes = mk(walkable, Math.min(12, Math.round(wLen / 160)), 2.8);
+
+  /* The four shapes a Mediterranean harbour street actually runs: a small city
+   * car, a hatchback, an estate, a panel van. They differ in length, in body
+   * height and in how much of the length the cabin takes — ax is the distance
+   * from the middle to each axle (~0.3 of the length on a road car). */
+  const SHAPES = [
+    { L: 3.4, W: 1.60, bodyH: 0.64, cabL: 1.6, cabH: 0.34, cabX: -0.20, ax: 1.02 },
+    { L: 3.9, W: 1.70, bodyH: 0.66, cabL: 2.0, cabH: 0.38, cabX: -0.25, ax: 1.24 },
+    { L: 4.3, W: 1.75, bodyH: 0.68, cabL: 2.7, cabH: 0.34, cabX: -0.10, ax: 1.34 },
+    { L: 4.2, W: 1.80, bodyH: 0.96, cabL: 2.3, cabH: 0.54, cabX: 0.35, ax: 1.36 },
+  ];
+  cars.forEach(c => { c.M = SHAPES[Math.floor(rnd() * SHAPES.length)]; c.taxi = rnd() < 0.1; });
+
   const unit = new THREE.BoxGeometry(1, 1, 1);
-  const sph = new THREE.SphereGeometry(0.17, 8, 6);
+  const sph = new THREE.SphereGeometry(0.125, 8, 6);
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
-  const carCols = ['#b8483b', '#2f5f8a', '#3a4a5a', '#f3efe4', '#7a5a3a', '#556b5a', '#c9a227'];
-  const clothCols = ['#b8483b', '#2f5f8a', '#337446', '#9f6554', '#526e75', '#e8e2d0', '#7a4a6b'];
   const im = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); if (n) scene.add(m); return m; };
+  dummy.rotation.order = 'YXZ';   // yaw the body first, then swing a limb off it
+
+  /* one wheel, lying on its side so the axis runs across the car */
+  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 10);
+  wheelGeo.rotateX(Math.PI / 2);
+  /* a limb hangs from its joint, so its geometry is built with the pivot at the
+   * top face instead of at the middle */
+  const legGeo = new THREE.BoxGeometry(0.15, 0.82, 0.17); legGeo.translate(0, -0.41, 0);
+  const armGeo = new THREE.BoxGeometry(0.13, 0.56, 0.15); armGeo.translate(0, -0.28, 0);
+
   const carBody = im(unit.clone(), toon(0xffffff), cars.length);
-  const carCab = im(unit.clone(), toon(0x32404e), cars.length);
+  const carCab = im(unit.clone(), toon(0x2c3a48), cars.length);          // glazed greenhouse
+  const carRoof = im(unit.clone(), toon(0xffffff), cars.length);        // painted roof over it
+  const carWheels = im(wheelGeo, toon(0x211d18), cars.length * 4);
+  const carPlate = im(unit.clone(), toon(0xe4d9ab), cars.length);
+  const carHead = im(unit.clone(), new THREE.MeshBasicMaterial({ color: 0xf5ecc9 }), cars.length * 2);
+  const carTail = im(unit.clone(), new THREE.MeshBasicMaterial({ color: 0x8e2c22 }), cars.length * 2);
+  duskSwap.push({ m: carHead.material, day: new THREE.Color(0xf5ecc9), dusk: new THREE.Color(0xffe9a0) });
+
+  /* Pedestrian palettes: a real range of skin, hair and trouser colours, plus a
+   * winter coat set, so a crowd is a crowd rather than ninety mannequins. */
+  const SKIN = ['#f2d6b8', '#e8bd95', '#d4a074', '#b3774c', '#8a5a3a', '#5f3f2b'];
+  const SHIRT = ['#b8483b', '#2f5f8a', '#337446', '#9f6554', '#526e75', '#e8e2d0', '#7a4a6b', '#c9a227', '#4a6b8a'];
+  const COAT = ['#3a3f4a', '#4a4038', '#5c3a3a', '#33463c', '#2f3a4a', '#6b5a44'];
+  const PANTS = ['#3b4257', '#54545c', '#2c3446', '#6b5c48', '#3f5568', '#26241f'];
+  const HAIR = ['#2b211c', '#3d2c1f', '#59402c', '#1f1b22', '#7a6248', '#b0a89c'];
+  const carCols = ['#b8483b', '#2f5f8a', '#3a4a5a', '#f3efe4', '#7a5a3a', '#556b5a', '#c9a227', '#8a2f2a', '#d8d2c4'];
+  const umbCols = ['#b8483b', '#2f5f8a', '#337446', '#e8e2d0'];
+
   const pedTorso = im(unit.clone(), toon(0xffffff), peds.length);
-  const pedHead = im(sph, toon(0xd9b48f), peds.length);
+  const pedLegs = im(legGeo, toon(0xffffff), peds.length * 2);
+  const pedArms = im(armGeo, toon(0xffffff), peds.length * 2);
+  const pedHead = im(sph, toon(0xffffff), peds.length);
+  const pedHair = im(sph, toon(0xffffff), peds.length);
+  /* A walker owns a height of their own: adults run ~1.6–1.85 m, and the whole
+   * figure scales together so the stride stays proportional to the leg. */
+  peds.forEach(a => {
+    a.skin = SKIN[Math.floor(rnd() * SKIN.length)];
+    a.shirt = SHIRT[Math.floor(rnd() * SHIRT.length)];
+    a.pants = PANTS[Math.floor(rnd() * PANTS.length)];
+    a.hair = HAIR[Math.floor(rnd() * HAIR.length)];
+    a.tall = 0.94 + rnd() * 0.14;
+    a.cap = rnd() < 0.16 ? SHIRT[Math.floor(rnd() * SHIRT.length)] : null;
+  });
   const bikeFrame = im(unit.clone(), toon(0x2a2620), bikes.length);
+  const bikeWheels = im(wheelGeo, toon(0x211d18), bikes.length * 2);
   const bikeRider = im(unit.clone(), toon(0xffffff), bikes.length);
+  const bikeHead = im(sph, toon(0xffffff), bikes.length);
+  bikes.forEach(a => {
+    a.shirt = SHIRT[Math.floor(rnd() * SHIRT.length)];
+    a.skin = SKIN[Math.floor(rnd() * SKIN.length)];
+  });
   const shIm = im(shadowGeo, shadowMat, cars.length + peds.length + bikes.length);
   shIm.renderOrder = 1;
-  const umbMat = toon(0xffffff);
-  const umbrellas = im(new THREE.ConeGeometry(0.55, 0.3, 8), umbMat, peds.length);
-  const umbCols = ['#b8483b', '#2f5f8a', '#337446', '#e8e2d0'];
-  peds.forEach((c, i) => umbrellas.setColorAt(i, col.set(umbCols[i % umbCols.length])));
-  if (umbrellas.count) umbrellas.instanceColor.needsUpdate = true;
-  cars.forEach((c, i) => carBody.setColorAt(i, col.set(carCols[i % carCols.length])));
-  peds.forEach((c, i) => pedTorso.setColorAt(i, col.set(clothCols[i % clothCols.length])));
-  bikes.forEach((c, i) => bikeRider.setColorAt(i, col.set(clothCols[(i + 3) % clothCols.length])));
+  const umbrellas = im(new THREE.ConeGeometry(0.55, 0.3, 8), toon(0xffffff), peds.length);
+
+  setLifeColours = () => {
+    const cold = season === 'winter';
+    cars.forEach((c, i) => {
+      carBody.setColorAt(i, col.set(c.taxi ? '#2f3138' : carCols[i % carCols.length]));
+      carRoof.setColorAt(i, col.set(c.taxi ? '#2f3138' : carCols[i % carCols.length]));
+    });
+    peds.forEach((a, i) => {
+      pedTorso.setColorAt(i, col.set(cold ? COAT[i % COAT.length] : a.shirt));
+      pedHead.setColorAt(i, col.set(a.skin));
+      pedHair.setColorAt(i, col.set(a.cap || a.hair));
+      for (let k = 0; k < 2; k++) {
+        pedLegs.setColorAt(i * 2 + k, col.set(a.pants));
+        pedArms.setColorAt(i * 2 + k, col.set(cold ? COAT[i % COAT.length] : a.shirt));
+      }
+    });
+    bikes.forEach((a, i) => {
+      bikeRider.setColorAt(i, col.set(cold ? COAT[(i + 2) % COAT.length] : a.shirt));
+      bikeHead.setColorAt(i, col.set(a.skin));
+    });
+    peds.forEach((a, i) => umbrellas.setColorAt(i, col.set(umbCols[i % umbCols.length])));
+    for (const m of [carBody, carRoof, pedTorso, pedLegs, pedArms, pedHead, pedHair, bikeRider, bikeHead, umbrellas])
+      if (m && m.count && m.instanceColor) m.instanceColor.needsUpdate = true;
+  };
+  setLifeColours();
+
   const place = (a, t, oScale) => {
     const s = a.s0 + a.v * t * a.dir;
     const q = at(a.p, s);
     const rx = q.uy * a.dir, ry = -q.ux * a.dir; // right of travel
     const o = a.o * oScale;
-    return { x: q.x + rx * o, y: q.y + ry * o, th: Math.atan2(-q.uy * a.dir, q.ux * a.dir), g: elevAt(q.x + rx * o, q.y + ry * o) };
+    return { x: q.x + rx * o, y: q.y + ry * o, th: Math.atan2(-q.uy * a.dir, q.ux * a.dir), g: elevAt(q.x + rx * o, q.y + ry * o), s };
   };
+  /* local forward f / left l of a body heading s.th, in world x/z */
+  const fwd = (s, f, l) => [s.x + Math.cos(s.th) * f + Math.sin(s.th) * l, s.y - Math.sin(s.th) * f + Math.cos(s.th) * l];
+  const put = (m, k, x, y, z, sx, sy, sz, yaw, pitch) => {
+    dummy.position.set(x, y, z); dummy.scale.set(sx || 1, sy || 1, sz || 1);
+    dummy.rotation.set(pitch || 0, yaw || 0, 0); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix);
+  };
+  const liveMeshes = () => [carBody, carCab, carRoof, carWheels, carPlate, carHead, carTail, pedTorso, pedLegs,
+    pedArms, pedHead, pedHair, bikeFrame, bikeWheels, bikeRider, bikeHead, umbrellas, shIm];
+
   lifeTick = t => {
     cars.forEach((a, i) => {
+      const M = a.M;
       const s = place(a, t, Math.min(1.5, a.p.w * 0.5 - 0.7) || 1);
-      dummy.rotation.set(0, s.th, 0);
-      dummy.position.set(s.x, s.g + 0.45, s.y); dummy.scale.set(3.3, 0.6, 1.5); dummy.updateMatrix(); carBody.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(s.x - Math.cos(s.th) * 0.25, s.g + 0.98, s.y + Math.sin(s.th) * 0.25); dummy.scale.set(1.6, 0.5, 1.3); dummy.updateMatrix(); carCab.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(s.x, s.g + 0.075, s.y); dummy.scale.set(3.9, 1, 2.0); dummy.updateMatrix(); shIm.setMatrixAt(i, dummy.matrix);
+      const sill = 0.26;                                   // wheel r 0.33 sets the ride height
+      put(carBody, i, s.x, s.g + sill + M.bodyH / 2, s.y, M.L, M.bodyH, M.W, s.th);
+      const cb = fwd(s, -M.cabX, 0);
+      /* the greenhouse is narrower than the body: a car seen from an isometric
+       * height is mostly painted metal, with glass as a band down the sides */
+      put(carCab, i, cb[0], s.g + sill + M.bodyH + M.cabH / 2, cb[1], M.cabL, M.cabH, M.W * 0.84, s.th);
+      put(carRoof, i, cb[0], s.g + sill + M.bodyH + M.cabH + 0.05, cb[1], M.cabL * 0.94, 0.14, M.W * 0.8, s.th);
+      for (let k = 0; k < 4; k++) {                        // four wheels at the axle corners
+        const f = k < 2 ? M.ax : -M.ax;
+        const l = (k === 0 || k === 3 ? 1 : -1) * (M.W / 2 - 0.02);
+        const w = fwd(s, f, l);
+        put(carWheels, i * 4 + k, w[0], s.g + 0.33, w[1], 1, 1, 1, s.th);
+      }
+      for (let k = 0; k < 2; k++) {                        // lamps at the four corners
+        const l = (k ? 1 : -1) * (M.W / 2 - 0.28);
+        const hf = fwd(s, M.L / 2 - 0.03, l);
+        put(carHead, i * 2 + k, hf[0], s.g + sill + M.bodyH * 0.62, hf[1], 0.12, 0.16, 0.28, s.th);
+        const tf = fwd(s, -M.L / 2 + 0.02, l);
+        put(carTail, i * 2 + k, tf[0], s.g + sill + M.bodyH * 0.66, tf[1], 0.1, 0.15, 0.24, s.th);
+      }
+      const pl = fwd(s, -M.L / 2 - 0.03, 0);
+      put(carPlate, i, pl[0], s.g + sill + M.bodyH * 0.34, pl[1], 0.06, 0.16, 0.4, s.th);
+      put(shIm, i, s.x, s.g + 0.075, s.y, M.L * 1.15, 1, M.W * 1.3, s.th);
     });
     peds.forEach((a, i) => {
+      const H = a.tall;
       const s = place(a, t, Math.min(1.0, a.p.w * 0.5 - 0.25) || 0.6);
-      const bob = Math.sin(t * 5 + a.ph) * 0.04;
-      dummy.rotation.set(0, s.th, 0);
-      dummy.position.set(s.x, s.g + 0.98 + bob, s.y); dummy.scale.set(0.42, 0.9, 0.34); dummy.updateMatrix(); pedTorso.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(s.x, s.g + 1.62 + bob, s.y); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); pedHead.setMatrixAt(i, dummy.matrix);
-      if (wxMode === 'rain' && i % 2 === 0) { dummy.position.set(s.x, s.g + 1.98 + bob, s.y); dummy.scale.set(1, 1, 1); }
-      else { dummy.position.set(0, -60, 0); dummy.scale.set(0.001, 0.001, 0.001); }
-      dummy.updateMatrix(); umbrellas.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(s.x, s.g + 0.075, s.y); dummy.scale.set(1.05, 1, 0.8); dummy.updateMatrix(); shIm.setMatrixAt(cars.length + i, dummy.matrix);
+      /* two steps make a stride cycle, a step is ~0.7 m, so the swing turns over
+       * about every 1.4 m of ground covered; the bob lands once per step */
+      const ph = s.s * 4.4 + a.ph;
+      const sw = Math.sin(ph) * 0.3;
+      const bob = Math.abs(Math.cos(ph)) * 0.035 * H;
+      put(pedTorso, i, s.x, s.g + 1.12 * H + bob, s.y, 0.42 * H, 0.56 * H, 0.28 * H, s.th);
+      put(pedHead, i, s.x, s.g + 1.50 * H + bob, s.y, 1, 1, 1, s.th);
+      put(pedHair, i, s.x, s.g + 1.56 * H + bob, s.y, 1.08, 0.7, 1.08, s.th);
+      for (let k = 0; k < 2; k++) {
+        const side = k ? 1 : -1, ang = side * sw;          // legs alternate, arms answer
+        const lp = fwd(s, 0, side * 0.11 * H);
+        put(pedLegs, i * 2 + k, lp[0], s.g + 0.86 * H + bob, lp[1], 1, H, 1, s.th, ang);
+        const ap = fwd(s, 0, side * 0.27 * H);
+        put(pedArms, i * 2 + k, ap[0], s.g + 1.38 * H + bob, ap[1], 1, H, 1, s.th, -ang * 0.75);
+      }
+      if (wxMode === 'rain' && i % 2 === 0) put(umbrellas, i, s.x, s.g + 1.9 * H + bob, s.y, 1, 1, 1, s.th);
+      else put(umbrellas, i, 0, -60, 0, 0.001, 0.001, 0.001);
+      put(shIm, cars.length + i, s.x, s.g + 0.075, s.y, 0.95, 1, 0.72, s.th);
     });
     bikes.forEach((a, i) => {
       const s = place(a, t, Math.min(1.0, a.p.w * 0.5 - 0.3) || 0.6);
-      dummy.rotation.set(0, s.th, 0);
-      dummy.position.set(s.x, s.g + 0.42, s.y); dummy.scale.set(1.5, 0.14, 0.35); dummy.updateMatrix(); bikeFrame.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(s.x, s.g + 1.05, s.y); dummy.scale.set(0.4, 0.85, 0.32); dummy.updateMatrix(); bikeRider.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(s.x, s.g + 0.075, s.y); dummy.scale.set(1.9, 1, 0.7); dummy.updateMatrix(); shIm.setMatrixAt(cars.length + peds.length + i, dummy.matrix);
+      put(bikeFrame, i, s.x, s.g + 0.5, s.y, 1.6, 0.1, 0.3, s.th);
+      for (let k = 0; k < 2; k++) {
+        const w = fwd(s, k ? 0.55 : -0.55, 0);
+        put(bikeWheels, i * 2 + k, w[0], s.g + 0.31, w[1], 0.9, 0.9, 0.7, s.th);
+      }
+      const rp = fwd(s, -0.12, 0);
+      put(bikeRider, i, rp[0], s.g + 1.06, rp[1], 0.4, 0.8, 0.34, s.th, 0.25);
+      const hp = fwd(s, 0.06, 0);
+      put(bikeHead, i, hp[0], s.g + 1.55, hp[1], 1, 1, 1, s.th);
+      put(shIm, cars.length + peds.length + i, s.x, s.g + 0.075, s.y, 2, 1, 0.7, s.th);
     });
-    for (const m of [carBody, carCab, pedTorso, pedHead, bikeFrame, bikeRider, umbrellas, shIm]) { if (m.count) m.instanceMatrix.needsUpdate = true; }
+    for (const m of liveMeshes()) if (m.count) m.instanceMatrix.needsUpdate = true;
   };
   lifeTick(0);
-  for (const m of [carBody, pedTorso, bikeRider]) if (m && m.count && m.instanceColor) m.instanceColor.needsUpdate = true;
 }
 
 /* ---- landmark massing: campanile, battlements, lighthouse ---------------- */
@@ -1330,47 +1456,97 @@ function setTreeColors() {
   scene.add(trunks);
 }
 
-/* ---- boats: instanced hulls + cabins, moored along the quay (they bob) --- */
+/* ---- boats: hulls with a real plan shape, moored along the quay ---------
+ * A small harbour launch reads by its outline: a squarish transom, the widest
+ * beam a little forward of the stern, and a sharp run to the stem. So the hull
+ * is drawn in plan and extruded up, with a dark well inside the gunwale and a
+ * fore-and-aft deck left at each end. Freeboard is a constant in metres, which
+ * is why the unit boat is scaled in length and beam only. */
 let boatTick = () => {};
 {
-  const hulls = [0xf3efe4, 0x2f5f8a, 0xb8483b, 0x3f6e9a, 0xe8e2d0];
-  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const hullCols = [0xf3efe4, 0x2f5f8a, 0xb8483b, 0x3f6e9a, 0xe8e2d0];
   const dummy = new THREE.Object3D();
-  const lists = hulls.map(() => []);
-  DATA.boats.forEach((b, i) => lists[(b.k || 0) % hulls.length].push({ b, i }));
-  const ims = [], entries = [];
-  lists.forEach((list, ci) => {
-    if (!list.length) return;
-    const im = new THREE.InstancedMesh(unit, toon(hulls[ci]), list.length);
-    list.forEach((e, k) => entries.push({ im, k, ...e, part: 'hull' }));
-    ims.push(im); scene.add(im);
-  });
-  if (DATA.boats.length) {
-    const cabIm = new THREE.InstancedMesh(unit, toon(0xf6f3ea), DATA.boats.length);
-    DATA.boats.forEach((b, i) => entries.push({ im: cabIm, k: i, b, i, part: 'cab' }));
-    ims.push(cabIm); scene.add(cabIm);
-  }
-  const bSh = DATA.boats.length ? new THREE.InstancedMesh(shadowGeo,
-    new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x1e3a40, transparent: true, opacity: 0.22, depthWrite: false }), DATA.boats.length) : null;
-  if (bSh) { bSh.renderOrder = 1; scene.add(bSh); }
-  boatTick = t => {
-    for (const e of entries) {
-      const L = e.b.l || 7, W = L * 0.3, a = e.b.a || 0;
-      const bob = Math.sin(t * 1.2 + e.i * 1.3) * 0.07;
-      dummy.rotation.set(0, -a, Math.sin(t * 0.9 + e.i) * 0.02);
-      if (e.part === 'hull') { dummy.position.set(e.b.x, 0.45 + bob, e.b.y); dummy.scale.set(L, 0.7, W); }
-      else { dummy.position.set(e.b.x - Math.cos(a) * L * 0.15, 1.0 + bob, e.b.y + Math.sin(a) * L * 0.15); dummy.scale.set(L * 0.3, 0.7, W * 0.7); }
-      dummy.updateMatrix();
-      e.im.setMatrixAt(e.k, dummy.matrix);
-      if (bSh && e.part === 'hull') {
-        dummy.position.y = 0.18; dummy.scale.set(L * 1.15, 1, W * 1.6); dummy.updateMatrix();
-        bSh.setMatrixAt(e.i, dummy.matrix);
-      }
-    }
-    for (const im of ims) im.instanceMatrix.needsUpdate = true;
-    if (bSh) bSh.instanceMatrix.needsUpdate = true;
+  const col = new THREE.Color();
+  const PLAN = (pts) => {
+    const s = new THREE.Shape();
+    pts.forEach(([u, v], i) => i ? s.lineTo(u, v) : s.moveTo(u, v));
+    s.closePath();
+    return s;
   };
-  boatTick(0);
+  const hullShape = PLAN([[-0.5, -0.4], [-0.5, 0.4], [-0.2, 0.5], [0.15, 0.47], [0.36, 0.36], [0.47, 0.17], [0.5, 0.02]]);
+  const wellShape = PLAN([[-0.34, -0.3], [-0.34, 0.3], [-0.1, 0.36], [0.16, 0.33], [0.3, 0.2], [0.3, -0.2]]);
+  const loft = (shape, from, to) => {
+    const g = new THREE.ExtrudeGeometry(shape, { depth: to - from, bevelEnabled: false });
+    g.rotateX(-Math.PI / 2); g.translate(0, from, 0);
+    return g;
+  };
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const mastGeo = new THREE.CylinderGeometry(0.05, 0.07, 1, 6);
+  const n = DATA.boats.length;
+  const hullIm = n ? new THREE.InstancedMesh(loft(hullShape, -0.3, 0.56), toon(0xffffff), n) : null;
+  const wellIm = n ? new THREE.InstancedMesh(loft(wellShape, -0.1, 0.5), toon(0x3b3227), n) : null;
+  const cabIm = n ? new THREE.InstancedMesh(unit, toon(0xf6f3ea), n) : null;
+  const mastIm = n ? new THREE.InstancedMesh(mastGeo, toon(0x8a6f55), n) : null;
+  const ims = [hullIm, wellIm, cabIm, mastIm].filter(Boolean);
+  ims.forEach(m => scene.add(m));
+  if (hullIm) DATA.boats.forEach((b, i) => hullIm.setColorAt(i, col.set(hullCols[(b.k || 0) % hullCols.length])));
+  if (hullIm && hullIm.instanceColor) hullIm.instanceColor.needsUpdate = true;
+
+  /* each boat lies to the nearest bollard, so the line has somewhere to go */
+  const quays = DATA.quays || [];
+  const ropeArr = n && quays.length ? new Float32Array(n * 12) : null;   // two segments per boat
+  let ropeMesh = null;
+  if (ropeArr) {
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.BufferAttribute(ropeArr, 3));
+    ropeMesh = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x4a3d28, transparent: true, opacity: 0.55 }));
+    ropeMesh.renderOrder = 2;
+    scene.add(ropeMesh);
+  }
+  const bSh = n ? new THREE.InstancedMesh(shadowGeo,
+    new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x1e3a40, transparent: true, opacity: 0.22, depthWrite: false }), n) : null;
+  if (bSh) { bSh.renderOrder = 1; scene.add(bSh); }
+
+  boatTick = t => {
+    DATA.boats.forEach((b, i) => {
+      const L = b.l || 7, W = L * 0.34, a = b.a || 0;
+      const bob = Math.sin(t * 1.2 + i * 1.3) * 0.07;
+      const roll = Math.sin(t * 0.9 + i) * 0.02;
+      const y = bob;
+      const fx = Math.cos(-a), fz = Math.sin(-a);     // the boat's own forward
+      const place = (m, k, px, py, pz, sx, sy, sz) => {
+        dummy.position.set(px, py, pz); dummy.scale.set(sx, sy, sz);
+        dummy.rotation.set(0, -a, roll); dummy.updateMatrix(); m.setMatrixAt(k, dummy.matrix);
+      };
+      if (hullIm) place(hullIm, i, b.x, y, b.y, L, 1, W);
+      if (wellIm) place(wellIm, i, b.x, y, b.y, L, 1, W);
+      if (cabIm) {
+        const cs = (b.k || 0) % 3 === 0 ? 1 : 0.001;   // launches get a cabin, open boats don't
+        place(cabIm, i, b.x - fx * L * 0.16, y + 0.93, b.y - fz * L * 0.16, L * 0.28 * cs, 0.7, W * 0.72 * cs);
+      }
+      if (mastIm) {
+        const ms = (b.k || 0) % 2 === 1 ? 1 : 0.001;   // a mast on the sailing hulls
+        place(mastIm, i, b.x - fx * L * 0.02, y + 0.56 + L * 0.3, b.y - fz * L * 0.02, ms, L * 0.6 * ms, ms);
+      }
+      if (bSh) {
+        dummy.position.set(b.x, 0.18, b.y); dummy.scale.set(L * 1.15, 1, W * 1.5);
+        dummy.rotation.set(0, -a, 0); dummy.updateMatrix(); bSh.setMatrixAt(i, dummy.matrix);
+      }
+      if (ropeArr && quays.length) {
+        let best = quays[0], bd = 1e9;
+        for (const q of quays) { const d = (q.x - b.x) ** 2 + (q.y - b.y) ** 2; if (d < bd) { bd = d; best = q; } }
+        const ex = b.x + fx * L * 0.48, ez = b.y + fz * L * 0.48;   // the stem
+        const gy = elevAt(best.x, best.y) + 0.72;
+        const mx = (ex + best.x) / 2, mz = (ez + best.y) / 2;
+        const my = Math.min(y + 0.5, gy) - 0.16;                   // the line hangs
+        ropeArr.set([ex, y + 0.5, ez, mx, my, mz, mx, my, mz, best.x, gy, best.y], i * 12);
+      }
+    });
+    for (const m of ims) m.instanceMatrix.needsUpdate = true;
+    if (bSh) bSh.instanceMatrix.needsUpdate = true;
+    if (ropeMesh) ropeMesh.geometry.attributes.position.needsUpdate = true;
+  };
+  if (n) boatTick(0);
 }
 
 /* ---- mooring bollards along the quay ------------------------------------ */
@@ -1624,10 +1800,10 @@ if (SEASONS.length > 1) {
   bSe.addEventListener('click', () => {
     season = SEASONS[(SEASONS.indexOf(season) + 1) % SEASONS.length];
     bSe.textContent = (lab[season] || '') + ' ' + season;
-    setTreeColors(); applyDusk(dusk);
+    setTreeColors(); setLifeColours(); applyDusk(dusk);
   });
 }
-if (season !== 'summer') { setTreeColors(); applyDusk(dusk); }
+if (season !== 'summer') { setTreeColors(); setLifeColours(); applyDusk(dusk); }
 function writeHash() {
   const p = camera.position, t = controls.target;
   const ts = (Math.abs(t.x) > 0.1 || Math.abs(t.z) > 0.1) ? `&t=${t.x.toFixed(1)},${t.z.toFixed(1)}` : '';
