@@ -57,13 +57,15 @@ for (const el of data.elements) {
   const rings = ringsOf(el);
   if (t.building && !t['building:part']) {
     const famous = !!(t.name || t.amenity === 'place_of_worship' || t.historic || /church|cathedral|castle|tower|pagoda|temple|shrine/.test(t.building));
+    const cutHalf = half - 0.35; // clip 35 cm inside the paper edge so no wall (nor its
+    // ink shell) lands coplanar with the section skirt (that overlap was z-fighting)
     for (const ring0 of rings) {
       if (ring0.length < 3) continue;
       const c0 = centroid(ring0);
-      const cut = clipPoly(ring0, half); // no overhang past the paper edge
+      const cut = clipPoly(ring0, cutHalf); // every building is cut at the wall
       if (cut.length < 3 || areaOf(cut) < 6) continue;
       if (!inPlot(c0) && areaOf(cut) < (famous ? 0.15 : 0.4) * areaOf(ring0)) continue;
-      const ring = famous ? ring0 : cut; // famous buildings stay whole
+      const ring = cut;
       const box = obb(ring);
       if (!box || box.L < 3 || box.W < 3) continue;
       buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '', amenity: t.amenity || '', historic: t.historic || '', man_made: t.man_made || '', religion: t.religion || '', roofShape: t['roof:shape'] || '', open: t.building === 'roof' ? 1 : 0, ruin: t.building === 'ruins' ? 1 : 0 });

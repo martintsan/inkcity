@@ -169,8 +169,10 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
   屋顶设备（水箱/空调块）；坡屋顶烟囱。
 - [x] roofTex 程序纹理：kawara 垄 / pantile 波 / slate 带 / tiles 格 / copper 缝
   （按瓦色暖冷自动选 pantile/slate，style.roof.tex 可覆盖）。
-- [x] 著名建筑不裁切：prep 对 named/landmark（place_of_worship/historic/
-  church|cathedral|castle|tower）跳过 clip，质心在图外也保留 ≥15% 相交者。
+- [x] 著名建筑不裁切（已被用户反馈推翻 → 改为“全部裁到墙”）：实测出界建筑悬空
+  + 贴边墙面与剖面膜共面闪烁；现在所有建筑（含著名）统一裁到纸边内 0.35 m，
+  著名建筑仅放宽入选门槛（≥15% 相交仍保留，但同样被墙裁切）。
+  - [ ] 若日后真要“完整地标”：应改为加宽 plot 重捕而非越纸悬空。
 - [x] 笔触与 wash：ink shell/边线逐顶点确定性 jitter（wobble ≈0.06m）；
   toon/facade 填充加双尺度 value-noise mottling + grain（±3% 亮度）。
 

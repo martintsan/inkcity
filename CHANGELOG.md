@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.3
+
+- All buildings — famous included — are now cut at the plot wall, 35 cm
+  inside the paper edge. Out-of-bounds footprints no longer overhang the
+  void, and walls can no longer land coplanar with the section skirt (the
+  border flicker / z-fighting the old edge-clipping produced). Landmark
+  buildings keep only the relaxed inclusion threshold (>=15 % intersecting).
+  Portofino and Gion rebuilt; Gion drops two buildings that straddled the
+  edge.
+
 ## 0.12.2
 
 - Elevation baseline anchoring: a plateau plot (Gion sits at ~53 m a.s.l.) no
