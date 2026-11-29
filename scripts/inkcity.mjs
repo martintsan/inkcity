@@ -9,7 +9,9 @@
  *
  * Outputs: work/osm.json, work/scene.json, work/render.json, dist/index.html,
  * work/check.png. --no-check skips the screenshot; --skip-fetch reuses the
- * existing OSM extract (offline rebuilds).
+ * existing OSM extract (offline rebuilds); --work DIR keeps several places side
+ * by side (work/gion, work/paris, …); --params passes page URL params to the
+ * screenshot (e.g. "dusk=1&season=autumn").
  */
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -31,9 +33,11 @@ const run = (script, args, soft = false) => {
 const size = opt('size', '230');
 const style = opt('style', 'default');
 const place = opt('place', '');
-const osm = opt('osm', 'work/osm.json');
-const scene = opt('scene', 'work/scene.json');
-const render = opt('render', 'work/render.json');
+const wd = opt('work', 'work').replace(/\/+$/, '');   // one folder per place
+const osm = opt('osm', `${wd}/osm.json`);
+const scene = opt('scene', `${wd}/scene.json`);
+const render = opt('render', `${wd}/render.json`);
+const elev = opt('elev', `${wd}/elev.json`);
 const page = opt('out', 'dist/index.html');
 
 if (!has('skip-fetch')) {
@@ -43,12 +47,12 @@ if (!has('skip-fetch')) {
   if (lat && lon) fa.push('--lat', lat, '--lon', lon);
   else if (!place) { console.error('Give --place, or --lat and --lon (or --skip-fetch).'); process.exit(1); }
   run('fetch.mjs', fa);
-  if (!has('no-terrain')) run('terrain.mjs', ['--osm', osm, '--out', opt('elev', 'work/elev.json')], true);
+  if (!has('no-terrain')) run('terrain.mjs', ['--osm', osm, '--out', elev], true);
 }
-const pa = ['--osm', osm, '--out', scene, '--size', size, '--elev', opt('elev', 'work/elev.json')];
+const pa = ['--osm', osm, '--out', scene, '--size', size, '--elev', elev];
 if (place) pa.push('--place', place);
 run('prep.mjs', pa);
 run('build.mjs', ['--scene', scene, '--style', style, '--out', render]);
 run('publish.mjs', ['--data', render, '--out', page]);
-if (!has('no-check')) run('check.mjs', ['--page', page, '--out', opt('check-out', 'work/check.png')]);
-console.log(`\nDone: ${page}${has('no-check') ? '' : ' + ' + opt('check-out', 'work/check.png')}`);
+if (!has('no-check')) run('check.mjs', ['--page', page, '--out', opt('check-out', `${wd}/check.png`), '--params', opt('params', '')]);
+console.log(`\nDone: ${page}${has('no-check') ? '' : ' + ' + opt('check-out', `${wd}/check.png`)}`);

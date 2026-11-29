@@ -43,6 +43,7 @@ camera.position.set(D, D * 0.95, D); // iso: from (+x,+y,+z) like the kit's fron
 camera.lookAt(0, 0, 0);
 
 const controls = new OrbitControls(camera, canvas);
+let camFromHash = false;
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.enablePan = false; controls.minZoom = 0.5; controls.maxZoom = 6;
 controls.maxPolarAngle = Math.PI * 0.49;
@@ -50,6 +51,7 @@ controls.maxPolarAngle = Math.PI * 0.49;
   // restore camera from the URL hash (after controls exist so the target sticks)
   const m = location.hash.match(/p=([-0-9.,]+)&z=([0-9.]+)/);
   if (m) {
+    camFromHash = true;
     const [x, y, z] = m[1].split(',').map(Number);
     if ([x, y, z].every(Number.isFinite)) camera.position.set(x, y, z);
     const z2 = parseFloat(m[2]);
@@ -147,7 +149,41 @@ const FACADE_FS = `
       float fv = fract(vUv.y);
       float fl = floor(vUv.y);
       float h = hash(floor(vUv.x) + fl * 57.0 + vSeed * 78.233);
-      if(vType > 3.5){
+      if(vType > 4.5){
+        // Kyoto machiya: 虫籠窓 on the upper storey (plastered 塗屋 on about half,
+        // smoked timber 千本格子 on the rest), 格子 lattice and a 見世 shopfront
+        // with a のれん band below, dark frame boards at every bay joint.
+        bool top = vLv > 1.5 && fl >= vLv - 1.001;
+        bool ground = fl < 0.5;
+        float q = fract(fu);
+        if(fu < 0.07 || fu > 0.93 || fv < 0.08 || fv > 0.94) col = band(vShutter, d) * 0.92;
+        if(top){
+          bool pale = vSeed > 0.68;         // 塗屋-style plastered upper storey on a minority
+          col = band(pale ? vTrim : vWall, d);
+          float mw = step(0.20, q) * step(q, 0.42) + step(0.58, q) * step(q, 0.80);
+          if(mw > 0.5 && fv > 0.3 && fv < 0.78){
+            col = band(vShutter, d) * 0.72;                       // the recess
+            col = mix(col, band(vShutter, d), step(0.5, fract(q * 60.0)) * 0.9);  // 竪格子
+          }
+          if(!pale && fu > 0.07 && fu < 0.93)
+            col = mix(col, band(vShutter, d), step(0.5, fract(q * 12.0)) * 0.6);
+        } else if(ground && vShop > 0.5){
+          float hs = hash(floor(vUv.x) * 3.7 + vSeed * 91.0);
+          col = band(vWall, d);
+          if(fu > 0.10 && fu < 0.90 && fv > 0.12 && fv < 0.76){
+            col = dusk > 0.5 ? (hs < 0.5 ? mix(vec3(1.0,0.80,0.48), vec3(1.0,0.88,0.62), hs/0.5) : band(glass*0.5, d)) : band(glass*0.9, d);
+            col = mix(col, band(vShutter, d), step(0.5, fract(fu * 11.0)) * 0.5); // 格子 over the glass
+          }
+          if(fv > 0.78 && fv < 0.93) col = band(vAwning, d);                     // のれん
+        } else {
+          col = band(vWall, d);
+          if(fu > 0.10 && fu < 0.90 && fv > 0.14 && fv < 0.88){
+            bool lit = dusk > 0.5 && h < 0.3;
+            col = lit ? mix(vec3(1.0,0.74,0.4), band(vWall, d), 0.4) : band(vWall, d) * 0.72;
+            col = mix(col, band(vShutter, d), step(0.5, fract(fu * 11.0)) * 0.8);
+          }
+        }
+      } else if(vType > 3.5){
         // office: ribbon glazing with mullions
         if(fv > 0.15 && fv < 0.85){
           col = dusk > 0.5 ? vec3(0.95, 0.8, 0.5) : band(glass, d);
@@ -285,7 +321,7 @@ function wallGeometry(b, base = 0) {
   const cw = new THREE.Color(b.wall), cs = new THREE.Color(b.shutter), ca = new THREE.Color(b.awning);
   const ct = new THREE.Color(b.trim || '#f6efdd');
   const seed = (Math.abs(b.id) % 97) / 97;
-  const ftype = ({ painted: 1, brick: 2, plain: 3, office: 4 })[b.facade] || 0;
+  const ftype = ({ painted: 1, brick: 2, plain: 3, office: 4, machiya: 5 })[b.facade] || 0;
   for (let i = 0; i < n; i++) {
     const a = ring[i], c = ring[(i + 1) % n];
     const dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy);
@@ -439,7 +475,11 @@ for (const l of DATA.lawns) {
   const inkLine = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.45 });
   const walkCol = new THREE.Color(DATA.palette.pavement).multiplyScalar(0.9);
   const motorCol = new THREE.Color(DATA.palette.road);
-  const roadPos = { motor: [], walk: [] }, roadNor = { motor: [], walk: [] }, linePos = [], treadPos = [];
+  const roadPos = { motor: [], walk: [], plain: [] }, roadNor = { motor: [], walk: [], plain: [] }, linePos = [], treadPos = [];
+  /* a footway's own mapped surface decides how it is drawn: a cobbled lane
+   * (sett / paving_stones — 花見小路, 二寧坂) takes the style paving pattern,
+   * an asphalt back street stays plain asphalt even when nobody drives on it. */
+  const paveKind = r => r.kind === 'motor' ? 'motor' : r.pave === 'asphalt' ? 'plain' : 'walk';
   const jit = (p, k = 0) => (Math.sin(p[0] * 12.9898 + p[1] * 78.233 + k) * 43758.5453 % 1) * 0.08;
   const ribbon = (pts, w, yAt, kind) => {
     const yOf = p => typeof yAt === 'function' ? yAt(p) : yAt;
@@ -479,7 +519,7 @@ for (const l of DATA.lawns) {
     return out;
   };
   for (const r of DATA.roads || []) {
-    ribbon(densify(r.pts), r.w, p => elevAt(p[0], p[1]) + 0.035, r.kind === 'motor' ? 'motor' : 'walk');
+    ribbon(densify(r.pts), r.w, p => elevAt(p[0], p[1]) + 0.035, paveKind(r));
     if (r.kind === 'steps') {
       // tread marks across the flight every ~1.1 m
       let acc = 0;
@@ -496,7 +536,8 @@ for (const l of DATA.lawns) {
       }
     }
   }
-  const roadMats = { motor: palMat('road', motorCol, 0.14), walk: palMat('walk', walkCol, 0.18) };
+  const motorMat = palMat('road', motorCol, 0.14);
+  const roadMats = { motor: motorMat, plain: motorMat, walk: palMat('walk', walkCol, 0.18) };
   // paving patterns on footways/squares: slabs running bond, ishidatami, tiles, grid
   {
     const pav = DATA.paving || { style: 'tiles', size: 0.6, colour: '#c6baa7' };
@@ -514,7 +555,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
     const prev = roadMats.walk.onBeforeCompile;
     roadMats.walk.onBeforeCompile = (sh) => { prev(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + glsl); };
   }
-  for (const kind of ['motor', 'walk']) {
+  for (const kind of ['motor', 'plain', 'walk']) {
     if (!roadPos[kind].length) continue;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(roadPos[kind], 3));
@@ -748,6 +789,125 @@ function lighthouse(b, base) {
   scene.add(outline(cap, 0.1));
 }
 
+/* ---- Japanese sacred massing: five-storey pagoda, temple hall, shrine ---- */
+/* a square frustum aligned with the plot axes: half-widths a1 (top) → a2 (bottom) */
+function sqFrustum(a1, a2, h) {
+  const g = new THREE.CylinderGeometry(a1 * Math.SQRT2, a2 * Math.SQRT2, h, 4);
+  g.rotateY(Math.PI / 4);
+  return g;
+}
+/* a hipped roof over L×W, eaves out by ev, base plane at y=0 (double-sided) */
+function hipGeo(L, W, rise, ev) {
+  const hl = L / 2 + ev, hw = W / 2 + ev, ins = Math.max(0.05, Math.min(hw, hl * 0.9));
+  const e = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]];
+  const A = [-ins, rise, 0], B = [ins, rise, 0];
+  const P = e.map(p => [p[0], 0, p[1]]);
+  const pos = [];
+  const tri = (a, b, c) => pos.push(...a, ...b, ...c);
+  const quad = (a, b, c, d) => { tri(a, b, c); tri(a, c, d); };
+  quad(B, A, P[1], P[0]); quad(A, B, P[3], P[2]);
+  tri(A, P[0], P[3]); tri(B, P[2], P[1]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function pagoda(b, base) {
+  const { c } = b.obb;
+  const rotY = -Math.atan2(b.obb.ax[1], b.obb.ax[0]);
+  const w = Math.max(1.8, Math.min(b.obb.L, b.obb.W) * 0.5);      // half-width at the eaves
+  const tiers = Math.max(3, Math.min(7, b.levels || 5));
+  /* tier height: the mapped total over the mapped storeys, but never a storey
+   * taller than it is wide — a pagoda's own proportion, not a wedding cake.
+   * 八坂の塔: 46 m / 5 would give 9.2 m tiers; capped at 6.8 m it stands ~34 m
+   * with the 相輪, inside the 36–46 m its sources report. */
+  const th = Math.max(1.9, Math.min(b.height / tiers, w * 1.05));
+  const wood = toon(b.shutter || '#4a3524');
+  const plaster = toon('#e7ddc4');
+  const stone = toon('#b3aa98');
+  const bronze = toon('#9a8154');
+  const rmat = roofMat(b.roof.color);
+  const add = (g, mat, x, z, y, shell = 0.1) => {
+    const m = new THREE.Mesh(g, mat); m.rotation.y = rotY;
+    m.position.set(x, y, z); scene.add(shell ? outline(m, shell) : m); return m;
+  };
+  add(new THREE.BoxGeometry(w * 2.1, 0.7, w * 2.1), stone, c[0], c[1], base + 0.35, 0.1);
+  let y = base + 0.7;
+  for (let i = 0; i < tiers; i++) {
+    const a = w * (1 - i * 0.11);          // storey half-width, tapering
+    const bh = th * 0.6, eh = th * 0.4;
+    add(new THREE.BoxGeometry(a * 1.5, bh, a * 1.5), i === 0 ? wood : plaster, c[0], c[1], y + bh / 2, 0.11);
+    add(new THREE.BoxGeometry(a * 1.56, 0.26, a * 1.56), wood, c[0], c[1], y + bh - 0.13, 0.05);   // 虹梁 dark beam
+    add(sqFrustum(a * 0.95, a * 1.06, eh * 0.4), rmat, c[0], c[1], y + bh + eh * 0.2);   // flared eave
+    add(sqFrustum(a * 0.34, a * 0.95, eh * 0.62), rmat, c[0], c[1], y + bh + eh * 0.51);
+    if (i === tiers - 1) add(sqFrustum(a * 0.99, a * 1.03, 0.3), wood, c[0], c[1], y + bh + 0.15, 0.06); // 高欄
+    y += bh + eh;
+  }
+  /* 相輪: the bronze finial — a shaft with rings and a jewel on top */
+  const sh = th * 0.85, rw = Math.max(0.4, w * 0.17);
+  const spire = new THREE.Mesh(new THREE.CylinderGeometry(rw * 0.22, rw * 0.34, sh, 8), bronze);
+  spire.position.set(c[0], y + sh / 2, c[1]); scene.add(spire);
+  for (let k = 0; k < 8; k++) {
+    const r = rw * (1 - k * 0.075);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.14, 12), bronze);
+    ring.position.set(c[0], y + 0.3 + k * sh * 0.085, c[1]); scene.add(ring);
+  }
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(rw * 0.5, sh * 0.3, 8), bronze);
+  cap.position.set(c[0], y + sh + sh * 0.12, c[1]); scene.add(cap);
+}
+function jpHall(b, base, shrine) {
+  const { c, L, W } = b.obb;
+  const rotY = -Math.atan2(b.obb.ax[1], b.obb.ax[0]);
+  const hl = Math.max(1.2, L / 2), hw = Math.max(1.2, W / 2);
+  /* a small hall keeps one tall storey under a big roof, however the map counts
+   * its floors — a 4 m 堂 is not two storeys */
+  const wallH = Math.max(1.6, Math.min(b.height, Math.min(hl, hw) * 1.5));
+  const put = (g, mat, x, z, y, shell = 0.1) => {
+    const m = new THREE.Mesh(g, mat); m.rotation.y = rotY;
+    m.position.set(x, y, z); scene.add(shell ? outline(m, shell) : m); return m;
+  };
+  // stone plinth, then walls: dark timber for a shrine, plaster with timber
+  // corner posts for a Buddhist hall
+  put(new THREE.BoxGeometry(hl * 2 + 0.7, 0.55, hw * 2 + 0.7), toon('#b3aa98'), c[0], c[1], base + 0.27);
+  put(new THREE.BoxGeometry(hl * 2, wallH, hw * 2), toon(shrine ? '#4a3524' : '#e7ddc4'), c[0], c[1], base + wallH / 2 + 0.5, 0.12);
+  if (!shrine) {
+    const post = new THREE.BoxGeometry(0.45, wallH + 0.2, 0.45);
+    const pm = toon('#4a3524');
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(post, pm, c[0] + sx * (hl - 0.3), c[1] + sz * (hw - 0.3), base + wallH / 2 + 0.5, 0);
+  }
+  const rise = Math.max(1.1, Math.min(hw, hl) * 0.78);
+  const roof = put(hipGeo(hl * 2, hw * 2, rise, Math.max(0.8, hw * 0.55)), roofMat(b.roof.color), c[0], c[1], base + wallH + 0.5);
+  roof.material.side = THREE.DoubleSide;
+  if (shrine) {
+    // 千木 crossed finials + 鰹木 logs across the ridge — the shrine silhouette
+    const z0 = base + wallH + 0.5 + rise;
+    const bar = new THREE.BoxGeometry(0.16, 1.3, 0.16);
+    const bm = toon('#8f6a44');
+    for (const sx of [-1, 1]) {
+      const rx = c[0] + sx * (hl - 0.2), rz = c[1];
+      for (const s of [-1, 1]) {
+        const m = new THREE.Mesh(bar, bm);
+        m.position.set(rx, z0 + 0.4, rz);
+        m.rotation.set(0, rotY + s * 0.79, s * 0.79 * (sx > 0 ? 1 : -1));
+        scene.add(m);
+      }
+    }
+    const log = new THREE.CylinderGeometry(0.14, 0.14, Math.min(hw * 1.5, 1.8), 6);
+    log.rotateX(Math.PI / 2); log.rotateY(rotY);
+    for (let k = 0; k < 3; k++) {
+      const t = (k - 1) * (hl * 0.5);
+      const m = new THREE.Mesh(log, bm);
+      m.position.set(c[0] + Math.cos(rotY) * t, z0 + 0.18, c[1] - Math.sin(rotY) * t);
+      scene.add(m);
+    }
+  } else {
+    // 鬼瓦: ridge-end caps
+    const cap = new THREE.BoxGeometry(0.5, 0.6, hw * 2 * 0.06 + 0.5);
+    const cm = toon('#5c5750');
+    for (const sx of [-1, 1]) put(cap, cm, c[0] + sx * (hl - 0.25), c[1], base + wallH + 0.5 + rise + 0.2, 0.06);
+  }
+}
+
 /* ---- buildings ---------------------------------------------------------- */
 const roofMat = (c) => {
   const m = toon(c);
@@ -758,7 +918,7 @@ const roofMat = (c) => {
   const pat = {
     slate: 'float pat = step(0.5, fract(vWp.y * 1.6)); diffuseColor.rgb *= mix(0.94, 1.0, pat);',
     pantile: 'float pat = 0.5 * step(0.5, fract((vWp.x + vWp.z) * 1.1)) + 0.5 * step(0.5, fract(vWp.y * 2.2)); diffuseColor.rgb *= 0.93 + 0.07 * pat;',
-    kawara: 'float pat = 0.6 * step(0.5, fract(vWp.y * 2.0)) + 0.4 * step(0.5, fract((vWp.x - vWp.z) * 2.0)); diffuseColor.rgb *= 0.93 + 0.07 * pat;',
+    kawara: 'float pat = 0.6 * step(0.5, fract(vWp.y * 2.0)) + 0.4 * step(0.5, fract((vWp.x - vWp.z) * 2.0)); diffuseColor.rgb *= 0.86 + 0.14 * pat;',
     tiles: 'float pat = max(step(0.92, fract(vWp.x * 1.4)), step(0.92, fract(vWp.z * 1.4))); diffuseColor.rgb *= 1.0 - 0.08 * pat;',
     copper: 'float pat = max(step(0.94, fract(vWp.x * 0.6)), step(0.94, fract(vWp.z * 0.6))); diffuseColor.rgb *= 1.0 - 0.1 * pat;',
   }[tex];
@@ -772,6 +932,9 @@ const wallGeos = [], roofGeos = [], roofByColor = new Map(), capByColor = new Ma
 for (const b of DATA.buildings) {
   const base = b.ring.reduce((s, p) => s + elevAt(p[0], p[1]), 0) / b.ring.length;
   if (b.landmark === 'tower') { lighthouse(b, base); continue; }
+  if (b.landmark === 'pagoda') { pagoda(b, base); continue; }
+  if (b.landmark === 'shrine') { jpHall(b, base, true); continue; }
+  if (b.landmark === 'hall') { jpHall(b, base, false); continue; }
   wallGeos.push(wallGeometry(b, base));
   // top cap (visible on flat roofs; hidden under pitched ones), merged by colour
   const capColor = b.roof.type === 'flat' ? b.roof.color : b.wall;
@@ -864,13 +1027,23 @@ for (const b of DATA.buildings) {
     if (!roofByColor.has(b.roof.color)) roofByColor.set(b.roof.color, []);
     roofByColor.get(b.roof.color).push(rg);
     roofGeos.push(rg);
-    // chimney on most pitched roofs
-    if (Math.abs(b.id) % 3 !== 0 && rect > 0.85) {
+    // chimney on most pitched roofs (a style may turn them off: a machiya town
+    // has 煙出し ridge vents, not brick stacks)
+    if (DATA.chimneys !== false && Math.abs(b.id) % 3 !== 0 && rect > 0.85) {
       const sgn = (Math.abs(b.id) % 2) ? 1 : -1;
       const z1 = z0 + (W / 2) * tan;
       const ch = new THREE.BoxGeometry(0.9, 1.9, 0.9);
       ch.translate(c[0] + ax[0] * L * 0.22 * sgn, z1 + 0.5, c[1] + ax[1] * L * 0.22 * sgn);
       pushRoof('#9c6a50', ch);
+    }
+    // 棟瓦: a darker cap along the ridge, as on a kawara roof
+    if (DATA.roofRidge && rect > 0.85) {
+      const z1 = z0 + (W / 2) * tan;
+      const inset = b.roof.type === 'hipped' ? Math.min(W / 2, L * 0.45) : 0;
+      const cap = new THREE.BoxGeometry(Math.max(0.6, L + (b.roof.eaves ?? 0.35) * 2 - inset * 2), 0.32, 0.6);
+      cap.rotateY(-Math.atan2(ax[1], ax[0]));
+      cap.translate(c[0], z1 + 0.05, c[1]);
+      pushRoof(DATA.roofRidge, cap);
     }
   }
   if (b.landmark === 'church') campanile(b, base);
@@ -893,6 +1066,33 @@ for (const b of DATA.buildings) {
   if (roofGeos.length) scene.add(shellFor(mergeGeometries(roofGeos), 0.14));
 }
 
+/* ---- tree species: shape + seasonal colour, shared by crowns and shadows -- */
+const LEAVES = {
+  spring: [0x8fc96f, 0xa3d67f, 0x7fbb5f, 0xefc2d2, 0x93c46f],
+  summer: [0x6fae5a, 0x82bd63, 0x5f9e4f, 0x93c46f, 0x7ab35f],
+  autumn: [0xd98a3d, 0xc9762f, 0xb5a03c, 0x82bd63, 0x6fae5a],
+  winter: [0x628272, 0x7f9488, 0x93a99b, 0xa7bcb0, 0x6f8a7b],
+};
+/* Species change the crown's shape and its seasonal colour: Kyoto's maples turn
+ * red, its pines and camphor stay dark green, cherry blossoms turn pink. An
+ * unmapped tree keeps the generic round crown, so other styles are unchanged. */
+const PALETTES = {
+  leaf: LEAVES,
+  maple: { spring: [0x9fc77a, 0xbcd98d, 0x8fc96f], summer: [0x6fae5a, 0x7fb95f, 0x5f9e4f], autumn: [0xc0503a, 0xcf6f2c, 0xa8402c, 0xd98a3d], winter: [0x9b8467, 0x87715a, 0xa89276] },
+  sakura: { spring: [0xefc2d2, 0xf6d9e2, 0xe8b0c6], summer: [0x7fae66, 0x8fbb72, 0x6fae5a], autumn: [0xd98a3d, 0xc9762f, 0xb5a03c], winter: [0x9b8467, 0x8a7358, 0xa89276] },
+  ever: { spring: [0x4f7a52, 0x5d8758, 0x476e4c], summer: [0x47714b, 0x547c52, 0x3f6845], autumn: [0x4a7150, 0x547c56, 0x456a4a], winter: [0x4a6350, 0x54705a, 0x405a49] },
+};
+const SPECIES = {
+  '': { shape: 'blob', pal: 'leaf', rs: 1 },
+  Maple: { shape: 'flat', pal: 'maple', rs: 1.1 },
+  Pine: { shape: 'flat', pal: 'ever', rs: 1.0 },
+  Camphor: { shape: 'blob', pal: 'ever', rs: 1.15 },
+  Sakura: { shape: 'blob', pal: 'sakura', rs: 1 },
+  Cypress: { shape: 'cone', pal: 'ever', rs: 0.66 },
+};
+const spOf = t => (SPECIES[t.sp] ? t.sp : '');
+const treeRad = (t, i) => (2.0 + ((i * 7) % 5) * 0.45) * SPECIES[spOf(t)].rs;
+
 /* ---- cast shadows: flat projected silhouettes on the ground ------------- */
 {
   const SX = 0.27, SZ = 0.18; // stylised sun projection per metre of height
@@ -912,7 +1112,7 @@ for (const b of DATA.buildings) {
     }
   }
   DATA.trees.forEach((t, i) => {
-    const r = 2.0 + ((i * 7) % 5) * 0.45;
+    const r = treeRad(t, i);
     const cx = t.x + SX * t.h * 0.6, cz = t.y + SZ * t.h * 0.6;
     const c = [cx, gy(cx, cz), cz];
     for (let k = 0; k < 8; k++) {
@@ -931,43 +1131,46 @@ for (const b of DATA.buildings) {
 }
 
 /* ---- trees: illustrated crowns (flat blobs) + trunk --------------------- */
-const LEAVES = {
-  spring: [0x8fc96f, 0xa3d67f, 0x7fbb5f, 0xefc2d2, 0x93c46f],
-  summer: [0x6fae5a, 0x82bd63, 0x5f9e4f, 0x93c46f, 0x7ab35f],
-  autumn: [0xd98a3d, 0xc9762f, 0xb5a03c, 0x82bd63, 0x6fae5a],
-  winter: [0x628272, 0x7f9488, 0x93a99b, 0xa7bcb0, 0x6f8a7b],
-};
-let crownMesh = null;
+const crownGroups = [];
 function setTreeColors() {
-  if (!crownMesh) return;
-  const greens = LEAVES[season] || LEAVES.summer;
   const col = new THREE.Color();
-  for (let i = 0; i < crownMesh.count; i++) crownMesh.setColorAt(i, col.setHex(greens[(i * 3) % greens.length]));
-  crownMesh.instanceColor.needsUpdate = true;
+  for (const g of crownGroups) {
+    const pal = PALETTES[SPECIES[g.key].pal] || LEAVES;
+    const cols = pal[season] || pal.summer || pal.spring;
+    for (let i = 0; i < g.mesh.count; i++) g.mesh.setColorAt(i, col.setHex(cols[(i * 3) % cols.length]));
+    if (g.mesh.instanceColor) g.mesh.instanceColor.needsUpdate = true;
+  }
 }
 {
-  const crownGeo = new THREE.IcosahedronGeometry(1, 1);
+  const blobGeo = new THREE.IcosahedronGeometry(1, 1);
+  const coneGeo = new THREE.ConeGeometry(1, 2.1, 7);
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1, 6);
   const trunkMat = toon(0x7a5a3a);
   const dummy = new THREE.Object3D();
-  const crowns = new THREE.InstancedMesh(crownGeo, toon(0xffffff), DATA.trees.length);
+  const byKind = {};
+  DATA.trees.forEach((t, i) => { const k = spOf(t); (byKind[k] = byKind[k] || []).push(i); });
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, DATA.trees.length);
-  DATA.trees.forEach((t, i) => {
-    const r = 2.0 + ((i * 7) % 5) * 0.45;
-    const tall = (i % 4 === 0) ? 1.25 : 0.82; // some columnar, some round
-    dummy.position.set(t.x, elevAt(t.x, t.y) + t.h * 0.62, t.y);
-    dummy.scale.set(r, r * tall, r);
-    dummy.rotation.y = (i * 1.7) % 6.28;
-    dummy.updateMatrix();
-    crowns.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(t.x, elevAt(t.x, t.y) + t.h * 0.22, t.y);
-    dummy.scale.set(1, t.h * 0.45, 1); dummy.rotation.y = 0;
-    dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-  });
-  crownMesh = crowns;
+  for (const [key, idxs] of Object.entries(byKind)) {
+    const sp = SPECIES[key];
+    const crowns = new THREE.InstancedMesh(sp.shape === 'cone' ? coneGeo : blobGeo, toon(0xffffff), idxs.length);
+    idxs.forEach((i, k) => {
+      const t = DATA.trees[i], r = treeRad(t, i);
+      const tall = sp.shape === 'cone' ? 2.1 : sp.shape === 'flat' ? 0.66 : (i % 4 === 0 ? 1.25 : 0.82);
+      dummy.position.set(t.x, elevAt(t.x, t.y) + t.h * (sp.shape === 'flat' ? 0.56 : 0.62), t.y);
+      dummy.scale.set(r, r * tall, r);
+      dummy.rotation.y = (i * 1.7) % 6.28;
+      dummy.updateMatrix();
+      crowns.setMatrixAt(k, dummy.matrix);
+      dummy.position.set(t.x, elevAt(t.x, t.y) + t.h * 0.22, t.y);
+      dummy.scale.set(1, t.h * 0.45, 1); dummy.rotation.y = 0;
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+    });
+    crownGroups.push({ key, mesh: crowns });
+    scene.add(crowns);
+  }
   setTreeColors();
-  scene.add(crowns); scene.add(trunks);
+  scene.add(trunks);
 }
 
 /* ---- boats: instanced hulls + cabins, moored along the quay (they bob) --- */
@@ -1042,7 +1245,12 @@ let rippleMesh = null;
 /* ---- labels: street names + landmark markers (canvas sprites) ----------- */
 const labelGroup = new THREE.Group();
 scene.add(labelGroup);
-function textSprite(text, { font = 'italic 52px Georgia, serif', color = '#2a2620', dot = null, mPerChar = 1.6 } = {}) {
+/* Latin falls back to a mincho face for CJK place names, so 花見小路 and
+ * 八坂の塔 get drawn in a serif that matches Georgia rather than a sans box. */
+const SERIF = 'Georgia, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Songti SC", serif';
+const isCJK = s => /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(s);
+function textSprite(text, { font = `italic 52px ${SERIF}`, color = '#2a2620', dot = null, mPerChar = 1.6 } = {}) {
+  if (isCJK(text)) mPerChar *= 1.9;   // full-width glyphs: keep the label height steady
   const pad = 28, dotW = dot ? 40 : 0;
   const cv = document.createElement('canvas');
   let cx = cv.getContext('2d');
@@ -1085,8 +1293,16 @@ function textSprite(text, { font = 'italic 52px Georgia, serif', color = '#2a262
     sp.position.set(p[0], elevAt(p[0], p[1]) + 0.6, p[1]);
     labelGroup.add(sp);
   }
-  for (const q of DATA.pois || []) {
-    const sp = textSprite(q.name, { font: '600 40px Georgia, serif', color: '#b8483b', dot: '#b8483b', mPerChar: 1.1 });
+  /* landmark labels: keep the significant one when several sit on the same
+   * compound (a temple shrine, its halls and its pagoda are one sight) */
+  const rank = { pagoda: 6, castle: 6, lighthouse: 6, cathedral: 5, church: 5, temple: 5, shrine: 4, sight: 3, historic: 2 };
+  const kept = [];
+  for (const q of (DATA.pois || []).slice().sort((a, b) => (rank[b.kind] || 0) - (rank[a.kind] || 0))) {
+    if (kept.some(o => Math.hypot(o.x - q.x, o.y - q.y) < 10)) continue;
+    kept.push(q);
+  }
+  for (const q of kept) {
+    const sp = textSprite(q.name, { font: `600 40px ${SERIF}`, color: '#b8483b', dot: '#b8483b', mPerChar: 1.1 });
     sp.position.set(q.x, elevAt(q.x, q.y) + 1.2, q.y);
     labelGroup.add(sp);
   }
@@ -1143,7 +1359,7 @@ for (const s of DATA.signs || []) {
   const base = bb ? bb.ring.reduce((sum, p) => sum + elevAt(p[0], p[1]), 0) / bb.ring.length : elevAt(s.x, s.y);
   const cv = document.createElement('canvas');
   let cx = cv.getContext('2d');
-  const font = '600 40px Georgia, serif';
+  const font = `600 40px ${SERIF}`;
   cx.font = font;
   cv.width = Math.ceil(cx.measureText(s.text).width) + 24; cv.height = 64;
   cx = cv.getContext('2d');
@@ -1278,7 +1494,10 @@ function applyView(v, instant) {
       bVi.classList.toggle('on', ix >= 0);
       applyView(views[ix]);
     });
-    const vpar = new URLSearchParams(location.search).get('view');
+    const prm = new URLSearchParams(location.search);
+    // a style can name the view the page opens on (a pagoda plot should open on
+    // the pagoda) — unless the URL already carries a shared camera
+    const vpar = prm.get('view') || (camFromHash ? '' : DATA.view0 || '');
     const v0 = vpar && views.find(x => x.id === vpar);
     if (v0) { ix = views.indexOf(v0); bVi.textContent = '◎ ' + v0.label; bVi.classList.add('on'); applyView(v0, true); }
   }

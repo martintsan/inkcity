@@ -4,6 +4,7 @@
  * agent (or you) can compare the render against photos of the place.
  *
  *   node scripts/check.mjs [--page dist/index.html] [--out work/check.png] [--size 1280x800]
+ *   node scripts/check.mjs --params "dusk=1&season=autumn"     # any page URL params
  *
  * Set CHROME_PATH to point at a Chrome/Chromium binary if it is not in the
  * usual places. Without a browser, open the page yourself — the check is optional.
@@ -17,6 +18,7 @@ const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const page = opt('page', 'dist/index.html');
 const out = opt('out', 'work/check.png');
 const [w, h] = opt('size', '1280x800').split('x').map(Number);
+const params = opt('params', '');
 
 const candidates = [
   process.env.CHROME_PATH,
@@ -37,6 +39,6 @@ execFileSync(chrome, [
   '--headless=new', '--enable-unsafe-swiftshader', '--hide-scrollbars',
   `--screenshot=${path.resolve(out)}`, `--window-size=${w},${h}`,
   '--virtual-time-budget=9000',
-  'file://' + path.resolve(page) + '?still=1',
+  'file://' + path.resolve(page) + '?still=1' + (params ? '&' + params : ''),
 ], { stdio: ['ignore', 'ignore', 'ignore'] });
-console.log(`Check: ${out} (${(fs.statSync(out).size / 1e3).toFixed(0)} KB, ${w}x${h})`);
+console.log(`Check: ${out} (${(fs.statSync(out).size / 1e3).toFixed(0)} KB, ${w}x${h}${params ? ', ' + params : ''})`);

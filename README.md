@@ -2,6 +2,8 @@
 
 ![Portofino diorama](assets/demo-portofino.png)
 
+![Gion, Kyoto — the Yasaka Pagoda over the machiya roofs](assets/demo-gion.png)
+
 Hand-drawn isometric dioramas of real places, from OpenStreetMap. Warm paper, flat
 colour, fine ink — rendered with a **real depth buffer**
 (three.js toon + ink shader), so no painter's-algorithm sorting artefacts. One
@@ -17,7 +19,8 @@ node scripts/build.mjs --style ligurian
 node scripts/publish.mjs          # → dist/index.html
 node scripts/check.mjs            # headless-Chrome screenshot → work/check.png
 # or anything in one command:
-node scripts/inkcity.mjs --place "Kyoto, Gion" --size 200 --style kyoto
+node scripts/inkcity.mjs --place "Yasaka Pagoda, Kyoto" --size 200 --style kyoto --work work/gion
+node scripts/check.mjs --page dist/index.html --params "dusk=1&season=autumn"   # variant screenshots
 ```
 
 ## How it works
@@ -34,22 +37,31 @@ node scripts/inkcity.mjs --place "Kyoto, Gion" --size 200 --style kyoto
 `inkcity.mjs` chains all five; `--skip-fetch` rebuilds offline from an existing extract.
 
 The engine (`viewer/entry.mjs`) draws buildings with a procedural facade shader
-(window grids aligned per face, shutters, street-facing shopfronts), 3-band toon
-walls, ink outlines, gabled/hipped roofs that follow the footprint, paved streets
-with ink edges and stepped lanes, turquoise water with a hint of planar reflection
-+ ripples + bobbing boats, illustrated woods, landmark massing (campaniles,
-battlements, lighthouses), all draped over real elevation data on a warm-paper
-isometric slab. Serif street-name and landmark labels (toggleable), PNG export,
-auto-rotate, dusk mode, circling gulls, and the camera lives in the URL hash
+(window grids aligned per face, shutters, ground-floor shopfronts, and a Kyoto
+`machiya` branch: 格子 lattice, 虫籠窓, plaster 塗屋, a shop with a のれん), 3-band
+toon walls, ink outlines, gabled/hipped roofs that follow the footprint with kawara
+or pantile banding and a ridge cap, paved streets with ink edges — where the map
+says `surface=sett` the lane is stone, where it says asphalt it stays asphalt —
+turquoise water with a hint of planar reflection + ripples + bobbing boats,
+illustrated woods in seasonal colour (maple, pine, camphor, cherry), landmark
+massing for campaniles, castles, lighthouses, five-storey pagodas, Buddhist halls
+and shrines with 千木, all draped over real elevation data on a warm-paper
+isometric slab. Serif street-name and landmark labels (toggleable, CJK-aware),
+PNG export, auto-rotate, dusk mode, circling gulls, named camera views, rain with
+umbrellas, four seasons, and the camera lives in the URL hash
 (`?still=1` freezes motion for deterministic exports).
 
 ## The style is the research
 
 `styles/*.json` holds the local character: wall colourways, shutter colour, roof
-form/colour, awnings, palette, typical storeys, season. Look at photos of the place
-and set these to match — that is what makes Portofino read as Portofino. Presets:
-`ligurian`, `kyoto`, `paris`, `amsterdam`, `santorini`, `nyc`, `default` (each new
-preset carries its photo/source references in a `sources` field).
+form/colour, awnings, palette, typical storeys, season, facade type, the rules that
+pick a facade per building, the tree species mix and the named camera views. Look
+at photos of the place and set these to match — that is what makes Portofino read
+as Portofino. Presets: `ligurian`, `kyoto`, `paris`, `amsterdam`, `santorini`,
+`nyc`, `default` (each new preset carries its photo/source references in a
+`sources` field; `kyoto` cites 京都市『京町家のいろは』, 平入り roofs, いぶし銀 kawara
+and the pagoda's documented height). To tune a place without forking the preset,
+copy it (`--style work/gion/kyoto.json`) and edit that.
 
 ## Development
 

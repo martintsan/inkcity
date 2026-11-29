@@ -34,8 +34,11 @@ function ringsOf(el) {
   return [];
 }
 /* roads: highway lines clipped to the plot, width by class. Pedestrian/footway
- * use the pavement tone — a walking village's streets are paved squares. */
+ * use the pavement tone — a walking village's streets are paved squares.
+ * `pave` carries the mapped surface, so a cobbled lane (sett / paving_stones)
+ * can be drawn as stone while a modern asphalt back street stays asphalt. */
 const ROAD_W = { secondary: [7, 'motor'], tertiary: [6, 'motor'], residential: [5.5, 'motor'], unclassified: [5, 'motor'], living_street: [5, 'motor'], service: [3.5, 'motor'], pedestrian: [6, 'walk'], footway: [2.6, 'walk'], path: [2, 'walk'], steps: [2.2, 'steps'], cycleway: [2.5, 'walk'] };
+const PAVE = { sett: 'sett', cobblestone: 'sett', cobblestone_bad: 'sett', paving_stones: 'sett', stone: 'sett', block: 'sett', pebblestone: 'sett', asphalt: 'asphalt', concrete: 'asphalt', chipseal: 'asphalt', asphalt_paint: 'asphalt', paved: 'paving', interlocking_bricks: 'paving' };
 const roads = [];
 for (const el of data.elements) {
   const t = el.tags || {};
@@ -43,7 +46,7 @@ for (const el of data.elements) {
   if (!spec || !el.geometry) continue;
   const w = parseFloat(t.width) || spec[0];
   for (const pts of clipLine(el.geometry.map(p => local(p.lat, p.lon)), half)) {
-    roads.push({ pts: pts.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), w, kind: spec[1], name: t.name || '' });
+    roads.push({ pts: pts.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), w, kind: spec[1], name: t.name || '', pave: PAVE[t.surface] || '' });
   }
 }
 
@@ -53,7 +56,7 @@ for (const el of data.elements) {
   const t = el.tags || {};
   const rings = ringsOf(el);
   if (t.building && !t['building:part']) {
-    const famous = !!(t.name || t.amenity === 'place_of_worship' || t.historic || /church|cathedral|castle|tower/.test(t.building));
+    const famous = !!(t.name || t.amenity === 'place_of_worship' || t.historic || /church|cathedral|castle|tower|pagoda|temple|shrine/.test(t.building));
     for (const ring0 of rings) {
       if (ring0.length < 3) continue;
       const c0 = centroid(ring0);
@@ -63,7 +66,7 @@ for (const el of data.elements) {
       const ring = famous ? ring0 : cut; // famous buildings stay whole
       const box = obb(ring);
       if (!box || box.L < 3 || box.W < 3) continue;
-      buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '', amenity: t.amenity || '', historic: t.historic || '', man_made: t.man_made || '', roofShape: t['roof:shape'] || '' });
+      buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '', amenity: t.amenity || '', historic: t.historic || '', man_made: t.man_made || '', religion: t.religion || '', roofShape: t['roof:shape'] || '', open: t.building === 'roof' ? 1 : 0, ruin: t.building === 'ruins' ? 1 : 0 });
     }
   }
   if (t.natural === 'water' || t.waterway === 'riverbank' || t.water) {
@@ -151,16 +154,20 @@ for (const poly of water) {
   }
 }
 
-// named landmarks for the label layer (churches, castles, lighthouses, sights)
+// named landmarks for the label layer (churches, castles, lighthouses, sights,
+// and the Japanese sacred vocabulary: pagoda / temple / shrine halls)
 const pois = [];
 for (const el of data.elements) {
   const t = el.tags || {};
   if (!t.name) continue;
-  const kind = t.amenity === 'place_of_worship' ? 'church'
+  const kind = /pagoda/.test(t.building || '') ? 'pagoda'
+    : /shrine/.test(t.building || '') || t.religion === 'shinto' ? 'shrine'
+    : /temple/.test(t.building || '') || (t.amenity === 'place_of_worship' && t.religion === 'buddhist') ? 'temple'
+    : t.amenity === 'place_of_worship' ? 'church'
     : (t.historic === 'castle' || t.building === 'castle') ? 'castle'
     : t.man_made === 'lighthouse' ? 'lighthouse'
     : t.historic ? 'historic'
-    : t.tourism === 'attraction' ? 'sight' : null;
+    : (t.tourism === 'attraction' && !t.highway) ? 'sight' : null;
   if (!kind) continue;
   let p;
   if (el.type === 'node') p = local(el.lat, el.lon);
@@ -177,3 +184,12 @@ const scene = {
 fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
 fs.writeFileSync(out, JSON.stringify(scene));
 console.log(`Scene: ${buildings.length} buildings, ${roads.length} roads, ${water.length} water, ${lawns.length} lawns, ${trees.length} trees, ${boats.length} boats, ${pois.length} landmarks → ${out}`);
+/* The geocoder drops a district's point on its polygon centroid, which is often a
+ * park, a station yard or mid-river — and then the diorama is a green slab. The
+ * tell is trees over buildings on a plot big enough to have had streets. */
+if (size >= 150 && buildings.length < 80 && trees.length > buildings.length * 2) {
+  const named = [...new Set(roads.map(r => r.name).filter(Boolean))].slice(0, 4).join(', ');
+  console.warn(`!! ${buildings.length} buildings against ${trees.length} trees in a ${size} m plot — the centre looks like a park, wood or yard, not a street.`
+    + `\n!! Fix: geocode a street or a landmark instead of a district name, or pass --lat --lon.`
+    + `\n!!   Named streets here: ${named || 'none'}.`);
+}

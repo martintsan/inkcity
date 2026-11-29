@@ -198,8 +198,9 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
   applyLook：dusk×winter 组合）；工具栏季节循环键 + `?season=` URL 参数。
   - [x] 天气（部分）：rain（斜雨丝跟随视域 + 半数行人撑彩伞，`?wx=rain`）。
     余：snow/petals/fluff、haze、冰面、雨伞颜色入 style。
-- [ ] 树形 7 种 instanced 变体 + 物种规则（Portofino：伞松 + 柏柱）+
-  mix/share；照片补树 extra。
+- [x] 树形变体 + 物种规则（Gion 完成：枫/松/楠/樱/柏 + 默认共 6 种形态与季相；species
+  优先取 OSM，缺失时按 `style.trees` 混合；Portofino 的伞松/柏柱尚未写进 ligurian）。
+  余：照片补树 extra。
 - [x] 水升级：岸边浅→深处加深的 wash（顶点色网格，2m 格距距岸距离场）；
   平面反射碎成水平软带（sin 调制 mix 强度）。（亮水线条带试过，在防波堤
   参差轮廓上锯齿，舍弃）。
@@ -221,6 +222,41 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 - [ ] SKILL 研究清单：屋顶脊向/形状照片、著名广场真实铺装、底层用途、
   行车侧、节庆日历；交付 notes 带来源。
 - [ ] 画廊页：多地点 demo 静态索引（保持单文件原则）。
+
+## v2.1 · Gion 京都实战检验（v0.12.0）
+
+一条命令跑通 `inkcity.mjs --place "Gion · Yasaka Pagoda, Kyoto" --size 200 --style kyoto
+--work work/gion`：212 栋、五重塔 + 佛堂、石畳坡道、高差 20 m，188 draw call（对照
+花見小路 地块 273 栋 95 call，都在预算内）。先暴露，再修：
+
+- **地名质心陷阱**：Nominatim 把「Gion, Kyoto」丢进圆山公园（57 栋，其余全是树）。
+  prep 现对 <15 栋图幅报警并列出抓到的路名；SKILL 第 1 步要求先核对落在哪里。
+- **fetch 只抓 node 的 POI**：京都的寺社与茶铺多数是 way（八坂の塔、太子堂、薬師堂、
+  % Arabica 都在 way 上），node-only 查询一个都抓不到。已补
+  `way[amenity|shop|tourism|historic]` + `node[tourism|historic]`。
+- **kyoto 预设是 P4–P6 之前写的**：缺 rules / facade / roof.tex / seasons / views /
+  notes。依京都市『京町家のいろは』、平入り・厨子二階・いぶし銀瓦重写（sources 见
+  `styles/kyoto.json`）。
+- **立面词汇缺日本**：新增 `machiya` shader（千本格子 / 虫籠窓 / 塗屋 / のれん），
+  rules 分流：≥4 层→office、3 层→plain、寺社→plain。
+- **地标体块缺日本**：新增 pagoda / hall / shrine 三类参数化体块；prep 带 religion，
+  build 认 `building=pagoda|temple|shrine`。八坂の塔 `height=46` 与 `levels=5` 冲突
+  （文献 36.4–46 m 都有出处）→ build 报警并信 height，viewer 以「层高不超过面宽」
+  收到约 34 m。
+- **路面一刀切**：二寧坂/花見小路 是 paving_stones/sett，大马路是 asphalt。prep 把
+  `surface` 带成 `pave`，viewer 分三组路带（motor / 石畳 / asphalt）。
+- **树没有物种观感**：京都 OSM 的树没有 species，新增 `style.trees` 混合 + 6 种
+  形态/季相（枫红、松与楠常绿、樱粉、柏柱状）。
+- 其他修补：CJK 衬线字体（label 与看板）、同院落 landmark label 去重、
+  `roof.chimneys` 开关（町家无烟囟）+ 棟瓦、`view0` 开场视角、
+  `check.mjs --params`、`inkcity.mjs --work DIR`、height vs levels 报警。
+
+留下的口子：
+
+- P7「逐地地标手搭」仍未做（现在是参数化体块 + style rule 可对单栋 set.height）；
+  鸟居、三门、廊桥之类没有；整排町家同高同形来自 OSM 把一栋拆成多间。
+- paris / amsterdam / santorini / nyc 预设仍是旧 schema（无 rules/seasons/views），
+  kyoto 可当补写的模板。
 
 ## 保持的优势（不回退）
 

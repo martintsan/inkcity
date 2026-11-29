@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.12.0
+
+Field-tested end to end on Gion, Kyoto — the whole pipeline (fetch → terrain →
+prep → build → publish → check) ran there and every gap that showed up is closed.
+
+- New `machiya` facade: 千本格子 lattice over the shop, 虫籠窓 on the low upper
+  storey, plastered 塗屋 walls on some houses, dark frame boards at every bay,
+  a のれん band, and lattice that glows warm at dusk.
+- Japanese landmark massing: a five-storey pagoda (tiers from `building:levels`,
+  flared eaves, dark 虹梁 beams, a 高欄 railing under the top eave, bronze 相輪),
+  a Buddhist hall with deep eaves and 鬼瓦, and a shrine with 千木 and 鰹木.
+  `prep`/`build` read `building=pagoda|temple|shrine` and `religion`.
+- `styles/kyoto.json` rewritten from research (京都市『京町家のいろは』, 平入り ridge
+  along the street, いぶし銀 kawara, benigara timber, 石畳 lanes) and brought up to
+  the current schema: rules, four seasons, tree species, paving, lamps, fascias,
+  three named views, `view0`, notes and sourced credits.
+- fetch: ways as well as nodes for `amenity|shop|tourism|historic` — in Japan the
+  temples, tea shops and sights are mapped as ways, so a node-only query missed
+  almost all of them.
+- prep: streets carry their mapped `surface` (a sett lane is stone, an asphalt
+  back street stays asphalt); sacred buildings stay whole; `building=roof` draws a
+  shelter and `building=ruins` a foundation; a plot with almost no buildings now
+  prints a warning naming the streets it did find (the geocoder drops "Gion,
+  Kyoto" in Maruyama Park).
+- build: warns when a mapped `height` and mapped `building:levels` disagree
+  (八坂の塔: 46 m and 5 levels, both documented) and trusts the height; style rules
+  can `set.height` for one landmark; tree species come from the style's local mix
+  where OSM leaves a tree unmapped.
+- viewer: species give trees a shape and a seasonal palette (maple red, pine and
+  camphor evergreen, cherry pink, cypress columnar); 棟瓦 ridge caps; `roof.chimneys`
+  turns brick stacks off where they do not belong; CJK-aware serif for labels and
+  shop signs; landmark labels declutter inside one compound; `view0` opens a page
+  on its own named camera view.
+- tools: `check.mjs --params "dusk=1&season=autumn"` for variant screenshots,
+  `inkcity.mjs --work DIR` to keep several places side by side.
+
 ## 0.11.0
 
 - Notes & sources dialog: footer “notes & sources” opens a paper card with

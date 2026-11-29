@@ -1,1 +1,245 @@
-{"name": "Kyoto machiya", "palette": {"ground": "#e9e2d0", "water": "#7fb8b0", "grass": "#a8c98a", "wood": "#7fae6a", "road": "#b9b2a4", "pavement": "#e5dcc6", "slab": "#d6c39e"}, "wall": ["#f2ead8", "#e8ddc6", "#d9cbb0", "#efe6d2", "#c9b998"], "shutters": ["#4a3a2c", "#5a4636", "#3a2e22"], "roof": {"type": "gabled", "pitch": 24, "colour": ["#6e6a63", "#7c7870", "#5d5a54"]}, "awnings": ["#8a2f2b", "#3e4a6b", "#6b4a3a"], "levels": 2, "floor": 2.9, "shop": true, "season": "summer", "sources": ["https://www.nippon.com/en/articles/-/16823 (machiya: dark timber lattice, white/ochre plaster, grey kawara tiles)", "https://sukiya-japan.com/kyo-machiya/index.html"]}
+{
+  "name": "Kyoto machiya",
+  "palette": {
+    "ground": "#e6dfcd",
+    "water": "#7fb0ac",
+    "grass": "#a4bf86",
+    "wood": "#6f8f60",
+    "road": "#a29e96",
+    "pavement": "#dcd5c3",
+    "slab": "#d2c4a6"
+  },
+  "paletteDusk": {
+    "ground": "#dbd3c0",
+    "water": "#587f88",
+    "grass": "#7f9a6a",
+    "wood": "#5d7757",
+    "road": "#847f78",
+    "pavement": "#c6bdA8",
+    "slab": "#b8a684"
+  },
+  "facade": "machiya",
+  "wall": [
+    "#6a4a34",
+    "#5c4130",
+    "#7b5c40",
+    "#4f3b2c",
+    "#9a8061",
+    "#c2b190"
+  ],
+  "shutters": [
+    "#33251b",
+    "#3a2a1e",
+    "#2b2018",
+    "#43301f"
+  ],
+  "trim": "#e6dcc2",
+  "roof": {
+    "type": "gabled",
+    "ridge": "street",
+    "pitch": 24,
+    "tex": "kawara",
+    "eaves": 0.5,
+    "chimneys": false,
+    "ridgeCap": "#5b6065",
+    "colour": [
+      "#7d8286",
+      "#8b8f8d",
+      "#70767b",
+      "#686e73"
+    ]
+  },
+  "awnings": [
+    "#37456b",
+    "#7d3b32",
+    "#5a4630",
+    "#2f3f3a"
+  ],
+  "fascias": [
+    "#3a3630",
+    "#4a3524",
+    "#2f3d52",
+    "#6b3a30"
+  ],
+  "levels": 2,
+  "floor": 2.9,
+  "shop": "poi",
+  "shutterOpen": 0,
+  "paving": {
+    "style": "ishidatami",
+    "size": 0.45,
+    "colour": "#b3a894"
+  },
+  "lamp": {
+    "colour": "#3c3a35",
+    "height": 4.4,
+    "head": "#f0dfa8"
+  },
+  "cafes": {
+    "umbrellas": [
+      "#ded6c2",
+      "#3f4e6d",
+      "#7d3b32"
+    ]
+  },
+  "trees": [
+    "Maple",
+    "Pine",
+    "Camphor",
+    "Sakura",
+    "Maple"
+  ],
+  "season": "spring",
+  "seasons": [
+    "spring",
+    "summer",
+    "autumn",
+    "winter"
+  ],
+  "wx": [
+    "none",
+    "rain"
+  ],
+  "rules": [
+    {
+      "if": {
+        "type": "pagoda"
+      },
+      "set": {
+        "levels": 5,
+        "facade": "plain",
+        "roofType": "hipped",
+        "roofColor": "#6f7479"
+      }
+    },
+    {
+      "if": {
+        "type": "shrine|temple"
+      },
+      "set": {
+        "facade": "plain",
+        "roofType": "hipped",
+        "roofColor": "#6a7075",
+        "eaves": 0.9
+      }
+    },
+    {
+      "if": {
+        "minLevels": 4
+      },
+      "set": {
+        "facade": "office",
+        "wall": "#cbc3b2",
+        "shutters": "#6a6a68",
+        "trim": "#d8d2c4"
+      }
+    },
+    {
+      "if": {
+        "minLevels": 3
+      },
+      "set": {
+        "facade": "plain",
+        "wall": "#c9bda6",
+        "shutters": "#4a4238"
+      }
+    }
+  ],
+  "view0": "pagoda",
+  "views": [
+    {
+      "id": "pagoda",
+      "label": "Yasaka Pagoda",
+      "t": [
+        0,
+        6
+      ],
+      "zoom": 1.9,
+      "dir": [
+        -1,
+        -1
+      ]
+    },
+    {
+      "id": "slope",
+      "label": "From the south",
+      "t": [
+        0,
+        -20
+      ],
+      "zoom": 2.6,
+      "dir": [
+        -0.7,
+        -1
+      ]
+    },
+    {
+      "id": "lane",
+      "label": "In the lane",
+      "t": [
+        -14,
+        -34
+      ],
+      "zoom": 6.2,
+      "dir": [
+        0.35,
+        -1
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "title": "Machiya, not Mediterranean",
+      "text": "The street walls are the researched part: benigara-stained timber lattice (千本格子) over the shop, a low upper storey of plastered mushiko windows or smoked lattice, and ibushi-silver kawara roofs with deep eaves, ridged parallel to the street (平入り). Colours come from the sources listed below; the assignment per house is illustrative, not a survey."
+    },
+    {
+      "title": "What is measured",
+      "text": "Footprints, storeys and the pagoda's mapped height, streets and their surface (sett lanes vs asphalt), mapped trees, shops and temples from OpenStreetMap; the slope of Higashiyama from public-domain elevation tiles."
+    },
+    {
+      "title": "What is illustrative",
+      "text": "The species mix (maple / pine / camphor / cherry) where OSM leaves a tree unmapped, the mushiko and lattice rhythm, roof tile banding, evening lights and the five-storey pagoda's tier proportions — its sources give anything from 36 to 46 m, and the drawing caps a tier at its own width."
+    }
+  ],
+  "credits": [
+    {
+      "label": "OpenStreetMap contributors (ODbL)",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "label": "AWS Terrain Tiles (elevation)",
+      "url": "https://registry.opengeoengineering.org/datasets/s3/elevation-terrarium"
+    },
+    {
+      "label": "京都市『京町家のいろは』 — machiya design: 千本格子, 瓦屋根, 通り庇, 虫籠窓, benigara finish",
+      "url": "https://kyomachiya.city.kyoto.lg.jp/wp-content/uploads/2022/01/iroha.pdf"
+    },
+    {
+      "label": "京町家の造り (types, 平入り ridge, 厨子二階)",
+      "url": "https://www.kyoto-walks.com/kyomachiya/"
+    },
+    {
+      "label": "京都市景観・まちづくりセンター: いぶし銀の魅力 — 日本瓦の用と美 (roof-tile colour)",
+      "url": "https://www.kyoto-adachi-spa.co.jp/shimisen/"
+    },
+    {
+      "label": "nippon.com: the machiya",
+      "url": "https://www.nippon.com/en/articles/-/16823"
+    },
+    {
+      "label": "法観寺（八坂の塔）— 五重塔 height, railings on the top tier only",
+      "url": "https://ja.kyoto.travel/tourism/single01.php?category_id=7&tourism_id=518"
+    },
+    {
+      "label": "NDL レファレンス: 法観寺五重塔の高さ 36.4–46 m",
+      "url": "https://crd.ndl.go.jp/reference/entry/index.php?id=1000061716&page=ref_view"
+    }
+  ],
+  "sources": [
+    "https://kyomachiya.city.kyoto.lg.jp/wp-content/uploads/2022/01/iroha.pdf (Kyoto City: 京町家のいろは — 千本格子・瓦・通り庇・虫籠窓, benigara on timber, 連担 eaves alignment)",
+    "https://www.kyoto-walks.com/kyomachiya/ (平入り ridge along the street, 厨子二階 low upper storey, 紅殻 lattice, narrow frontage)",
+    "https://shimisen-kyoto.org/lecture/46403 (京都市景観・まちづくりセンター: いぶし銀 kawara roof colour)",
+    "https://crd.ndl.go.jp/reference/entry/index.php?id=1000061716&page=ref_view (法観寺五重塔 height: 36.4–46 m by source)",
+    "https://www.nippon.com/en/articles/-/16823 (machiya: dark timber lattice, grey kawara tiles)"
+  ]
+}
