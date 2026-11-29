@@ -47,6 +47,7 @@ let camFromHash = false;
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.enablePan = false; controls.minZoom = 0.5; controls.maxZoom = 6;
 controls.maxPolarAngle = Math.PI * 0.49;
+controls.zoomToCursor = true; // wheel/pinch zoom anchors under the mouse
 {
   // restore camera from the URL hash (after controls exist so the target sticks)
   const m = location.hash.match(/p=([-0-9.,]+)&z=([0-9.]+)/);
@@ -354,9 +355,13 @@ function wallGeometry(b, base = 0) {
 
 /* ---- ground slab (the paper plot with an ink edge) ---------------------- */
 {
-  const g = new THREE.BoxGeometry(half * 2, 3, half * 2);
+  // soil section: thick where the terrain varies, thin on a flat plot
+  let eMin = 0, eMax = 0;
+  if (ELEV) for (const row of ELEV.grid) for (const v of row) { if (v < eMin) eMin = v; if (v > eMax) eMax = v; }
+  const slabH = eMax - eMin > 3 ? 3 : 0.9;
+  const g = new THREE.BoxGeometry(half * 2, slabH, half * 2);
   const m = new THREE.Mesh(g, palMat('slab', DATA.palette.slab));
-  m.position.y = -1.5;
+  m.position.y = -slabH / 2;
   scene.add(outline(m, 0.25));
   // paper top, displaced by the elevation grid (flat when no terrain)
   const seg = 72;
@@ -382,7 +387,7 @@ function wallGeometry(b, base = 0) {
     const a = edge[i], b = edge[(i + 1) % edge.length];
     const ya = elevAt(a[0], a[1]) + 0.02, yb = elevAt(b[0], b[1]) + 0.02;
     const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
-    const q = [[a[0], ya, a[1]], [b[0], yb, b[1]], [b[0], -3, b[1]], [a[0], -3, a[1]]];
+    const q = [[a[0], ya, a[1]], [b[0], yb, b[1]], [b[0], -slabH, b[1]], [a[0], -slabH, a[1]]];
     for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); nor.push(dz / l, 0, -dx / l); }
   }
   const sg = new THREE.BufferGeometry();
