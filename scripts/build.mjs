@@ -26,6 +26,27 @@ const pal = style.palette || {};
 const level = scene.meta?.level || style.floor || 3.2;
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
 const pick = (arr, id) => Array.isArray(arr) ? arr[hash(id) % arr.length] : arr;
+/* style rules: first match wins (if: type[regex|list], name[regex], minLevels) */
+const rules = style.rules || [];
+const rulesFor = (b, lv) => {
+  const set = {};
+  for (const r of rules) {
+    const c = r.if || {};
+    if (c.type !== undefined) {
+      const re = Array.isArray(c.type) ? c.type.join('|') : c.type;
+      if (!new RegExp(re, 'i').test(b.type || '')) continue;
+    }
+    if (c.name !== undefined && !new RegExp(c.name, 'i').test(b.name || '')) continue;
+    if (c.minLevels !== undefined && lv < c.minLevels) continue;
+    if (c.nearStreet !== undefined) {
+      let near = false;
+      for (const rd of scene.roads || []) { near = rd.pts.some(p => Math.hypot(p[0] - b.obb.c[0], p[1] - b.obb.c[1]) < 15); if (near) break; }
+      if (near !== !!c.nearStreet) continue;
+    }
+    Object.assign(set, r.set || {});
+  }
+  return set;
+};
 
 const signs = [];
 const cafes = [];
@@ -51,7 +72,9 @@ const streetEdge = (b) => {
   return { mx: be.mx, my: be.my, nx: sgn * be.dy / len, ny: -sgn * be.dx / len, len };
 };
 const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(b => {
-  const lv = b.lv || style.levels || 4;
+  const lv0 = b.lv || style.levels || 4;
+  const rs0 = rulesFor(b, lv0);
+  const lv = rs0.levels || lv0;
   const floor = style.floor || level;
   const height = b.h || lv * floor;
   const roof = style.roof || {};
@@ -93,8 +116,8 @@ const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(
   return {
     id: b.id, ring: b.ring, obb: b.obb, landmark,
     height: +height.toFixed(2), levels: lv,
-    wall: pick(style.wall || '#eee2ca', b.id),
-    shutter: pick(style.shutters || '#5d6b66', b.id + 's'),
+    wall: pick(rs0.wall || style.wall || '#eee2ca', b.id),
+    shutter: pick(rs0.shutters || style.shutters || '#5d6b66', b.id + 's'),
     roof: { type: rtype, pitch: rpitch, color: rcolor, eaves: roof.eaves ?? 0.35, ax: ax.map(n => +n.toFixed(4)), L: +L.toFixed(2), W: +W.toFixed(2) },
     shop: (() => {
       const mode = style.shop === undefined ? true : style.shop;
@@ -102,10 +125,10 @@ const buildings = scene.buildings.filter(b => b.ring && b.ring.length >= 3).map(
       if (mode === 'poi') return !!b.shopName || ['commercial', 'retail', 'hotel'].includes(b.type);
       return !!(b.front || ['commercial', 'retail', 'hotel'].includes(b.type));
     })(),
-    bal: style.balcony === 'some' ? 1 : (style.balcony === true || style.balcony === 'all') ? 2 : 0,
+    bal: (rs0.balcony ?? style.balcony) === 'some' ? 1 : ['all', true].includes(rs0.balcony ?? style.balcony) ? 2 : 0,
     shopName: b.shopName || '',
-    facade: style.facade || 'house',
-    trim: style.trim || '#f6efdd',
+    facade: rs0.facade || style.facade || 'house',
+    trim: rs0.trim || style.trim || '#f6efdd',
     bayW: +(3.5 + (hash(b.id + 'w') % 5) * 0.25).toFixed(2),
     awning: pick(style.awnings || '#af7762', b.id + 'a'),
   };

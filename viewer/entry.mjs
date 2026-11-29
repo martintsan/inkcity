@@ -135,11 +135,25 @@ const FACADE_FS = `
     float d = dot(n, normalize(lightDir));
     vec3 col = band(vWall, d);
     if(abs(n.y) < 0.5){
+      if(vType > 1.5 && vType < 2.5){
+        // brick: faint running-bond mortar shading over the whole wall
+        float row = floor(vWp.y / 0.35);
+        vec2 bp = vec2(mod(vWp.x + vWp.z + mod(row, 2.0) * 0.45, 0.9), mod(vWp.y, 0.35));
+        if(bp.x < 0.07 || bp.y < 0.055) col *= 0.9;
+      }
       float fu = fract(vUv.x);
       float fv = fract(vUv.y);
       float fl = floor(vUv.y);
       float h = hash(floor(vUv.x) + fl * 57.0 + vSeed * 78.233);
-      if(vType > 0.5){
+      if(vType > 3.5){
+        // office: ribbon glazing with mullions
+        if(fv > 0.15 && fv < 0.85){
+          col = dusk > 0.5 ? vec3(0.95, 0.8, 0.5) : band(glass, d);
+          if(fract(vUv.x) < 0.05 || fract(vUv.x) > 0.95) col = mix(col, ink, 0.45);
+        }
+      } else if(vType > 2.5){
+        // plain civic / chapel wall: bare, floor lines only (below)
+      } else if(vType > 0.5 && vType < 1.5){
         // painted Ligurian: narrow windows, painted surrounds, quoins,
         // louvred shutters (a share open), cornice + string course
         bool quoin = vNb > 0.5 && (vUv.x < 0.16 || vUv.x > vNb - 0.16) && fract(vUv.y) < 0.5;
@@ -269,7 +283,7 @@ function wallGeometry(b, base = 0) {
   const cw = new THREE.Color(b.wall), cs = new THREE.Color(b.shutter), ca = new THREE.Color(b.awning);
   const ct = new THREE.Color(b.trim || '#f6efdd');
   const seed = (Math.abs(b.id) % 97) / 97;
-  const ftype = b.facade === 'painted' ? 1 : 0;
+  const ftype = ({ painted: 1, brick: 2, plain: 3, office: 4 })[b.facade] || 0;
   for (let i = 0; i < n; i++) {
     const a = ring[i], c = ring[(i + 1) % n];
     const dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy);

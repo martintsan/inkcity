@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- Facade rule engine: `style.rules` (first match wins: `if` type/name regex,
+  minLevels, nearStreet → `set` facade/wall/shutters/trim/balcony/levels).
+- New facade shader branches: `brick` (running-bond mortar shading), `plain`
+  (bare chapel/civic walls), `office` (ribbon glazing + mullions) alongside
+  `house` and painted Ligurian; ligurian ships demo rules (church→plain,
+  ≥6 levels→brick).
+
 ## 0.8.0
 
 - Seasons: `style.seasons` config cycles via a toolbar chip (🌸/☀/🍂/❄) or

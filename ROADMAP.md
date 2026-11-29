@@ -150,9 +150,13 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 
 ## P4 · 立面与屋顶词汇（用户问题 3，先做）
 
-- [ ] facade 类型系统 + 规则引擎：build 里 `styles.rules`（if type/use/name/
-  minLevels/nearStreet → set facade/roof/…）+ 单栋 overrides；先实现
-  house/painted/brick/stucco/timber/shophouse/office/plain 八种 shader 变体。
+- [x] facade 类型系统 + 规则引擎（第一档）：build 支持 `styles.rules`
+  （if type/name/minLevels/nearStreet → set facade/wall/shutters/levels…，
+  首条命中）；viewer 实现 painted/house/brick（砌缝阴影）/plain（教堂光面）
+  /office（窗带+竖框）五种 shader 分支；ligurian 示范规则：教堂→plain、
+  ≥6层→brick（Portofino 无映射≥6层，brick 留给大城市 style 用）。
+  - [ ] 余：timber/shophouse/warehouse/stucco 独立分支、单栋 overrides、
+    雨棚条纹/深度参数。
 - [x] painted（Ligurian）细节：窄窗、painted surrounds + quoins（转角石）、
   百叶开/合比例（shutterOpen）、louvred 百叶纹。
 - [x] 阳台（some/all）：窗下栏杆带；cornices/trim：层线带 + 檐口线；
