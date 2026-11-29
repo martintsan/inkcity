@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.2
+
+Fix: small objects no longer turn into black bars at overview zoom.
+
+v0.15.0–0.15.1 gave the pen a lower clamp in pixels (0.6–1.0 px) so it would stay
+visible from far off. That was wrong for anything slender: a lamp post is 0.16 m
+across, which is well under a pixel at the default framing, so the forced 0.7 px
+of ink drew a bar thicker than the post itself and a row of posts read as
+scatter along the road; bollards and boat masts did the same in the harbour. The
+floor is gone — the pen is purely a fraction of the object, so once the object
+is smaller than a pixel its outline fades out instead of taking it over. Close
+zoom is unchanged (the caps still hold a walker at 1.9 px, a car at 2.2).
+
+README demo images re-rendered from the current engine.
+
 ## 0.15.1
 
 Ink on the rest of the street furniture: lamp posts, cafe parasols, tables,

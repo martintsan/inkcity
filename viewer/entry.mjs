@@ -470,11 +470,14 @@ function outline(mesh, thickness = 0.18) {
  * scale, so it would fatten one axis and starve another), but the screen-space
  * pen above is scale-blind: it only needs the object's nominal size to know how
  * heavy its line should be. The outline shares the source's instanceMatrix
- * attribute, so a moving figure carries its ink with no second matrix write. */
-function inkShell(src, sizeM, minPx = 0.9, maxPx = 2.0) {
+ * attribute, so a moving figure carries its ink with no second matrix write.
+ * There is deliberately no lower clamp: once an object is only a few pixels
+ * wide, a line floor draws ink thicker than the thing it outlines and a lamp
+ * post becomes a black bar, so below one pixel the ink simply fades out. */
+function inkShell(src, sizeM, maxPx = 2.0) {
   if (!src || !src.count) return null;
   src.frustumCulled = false;   // colour and ink must be culled together, or you
-  const o = new THREE.InstancedMesh(src.geometry, inkMat(sizeM, minPx, maxPx), src.count);
+  const o = new THREE.InstancedMesh(src.geometry, inkMat(sizeM, 0, maxPx), src.count);
   o.frustumCulled = false;     // get stray ink where the object vanished
   o.instanceMatrix = src.instanceMatrix;
   scene.add(o);
@@ -826,7 +829,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
     scene.add(poles); scene.add(heads);
     /* the pole takes ink; the lit head does not — a lamp glow should read as
      * light, not as an outlined object */
-    inkShell(poles, 0.035, 0.7, 1.4);
+    inkShell(poles, 0.035, 1.4);
     for (const [x, y] of spots) contacts.push({ x, y, sx: 1.0, sz: 1.0 });
   }
 }
@@ -867,11 +870,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
     /* a parasol is the biggest soft shape on a pavement, so it wants the same
      * pen as a car; the small parts take a finer one so the set does not turn
      * into a black clot at street zoom */
-    inkShell(cones, 0.12, 0.9, 2.0);
-    inkShell(tops, 0.06, 0.8, 1.7);
-    inkShell(chairs, 0.05, 0.7, 1.5);
-    inkShell(legs, 0.03, 0.6, 1.1);
-    inkShell(upoles, 0.03, 0.6, 1.1);
+    inkShell(cones, 0.12, 2.0);
+    inkShell(tops, 0.06, 1.7);
+    inkShell(chairs, 0.05, 1.5);
+    inkShell(legs, 0.03, 1.1);
+    inkShell(upoles, 0.03, 1.1);
     tables.forEach(([x, y]) => contacts.push({ x, y, sx: 2.7, sz: 2.7 }));
   }
 }
@@ -984,7 +987,7 @@ let setLifeColours = () => {};
   const shIm = im(shadowGeo, shadowMat, cars.length + peds.length + bikes.length);
   shIm.renderOrder = 1;
   const umbrellas = im(new THREE.ConeGeometry(0.55, 0.3, 8), toon(0xffffff), peds.length);
-  inkShell(umbrellas, 0.05, 0.7, 1.6);
+  inkShell(umbrellas, 0.05, 1.6);
 
   setLifeColours = () => {
     const cold = season === 'winter';
@@ -1014,9 +1017,9 @@ let setLifeColours = () => {};
   /* Ink on the small stuff. It is what separates one walker from the next at
    * arm's distance and keeps a dark car off a grey street. The head is outlined
    * rather than the hair, so the cap sits inside one silhouette. */
-  for (const m of [carBody, carCab, carRoof]) inkShell(m, 0.06, 0.9, 2.2);
-  for (const m of [pedTorso, pedLegs, pedArms, pedHead]) inkShell(m, 0.05, 0.8, 1.9);
-  for (const m of [bikeFrame, bikeRider, bikeHead]) inkShell(m, 0.045, 0.8, 1.8);
+  for (const m of [carBody, carCab, carRoof]) inkShell(m, 0.06, 2.2);
+  for (const m of [pedTorso, pedLegs, pedArms, pedHead]) inkShell(m, 0.05, 1.9);
+  for (const m of [bikeFrame, bikeRider, bikeHead]) inkShell(m, 0.045, 1.8);
 
   const place = (a, t, oScale) => {
     const s = a.s0 + a.v * t * a.dir;
@@ -1572,7 +1575,7 @@ let boatTick = () => {};
   /* the hull and its cabin take ink; the well is the dark interior, already a
    * reading of tone rather than edge, and outlining it would double-draw inside
    * the gunwale */
-  if (hullIm) { inkShell(hullIm, 0.09, 1.0, 2.3); inkShell(cabIm, 0.07, 1.0, 2.1); inkShell(mastIm, 0.05, 0.7, 1.3); }
+  if (hullIm) { inkShell(hullIm, 0.09, 2.3); inkShell(cabIm, 0.07, 2.1); inkShell(mastIm, 0.05, 1.3); }
   if (hullIm) DATA.boats.forEach((b, i) => hullIm.setColorAt(i, col.set(hullCols[(b.k || 0) % hullCols.length])));
   if (hullIm && hullIm.instanceColor) hullIm.instanceColor.needsUpdate = true;
 
@@ -1643,7 +1646,7 @@ if ((DATA.quays || []).length) {
     bs.setMatrixAt(i, dummy.matrix);
   });
   scene.add(bs);
-  inkShell(bs, 0.05, 0.8, 1.8);
+  inkShell(bs, 0.05, 1.8);
   DATA.quays.forEach(q => contacts.push({ x: q.x, y: q.y, sx: 0.6, sz: 0.6 }));
 }
 
