@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.13.0
+
+Detail layer, first pass: facades and street objects now carry progressive
+detail at their own scale — the more you zoom, the more each window has.
+
+- **Window anatomy.** The flat "glass rectangle + ink frame" is now built in
+  layers: a dark recessed reveal, a stone sash, glazing whose upper light picks
+  up the sky, a glazing bar plus a transom, a stone sill with its own cast
+  shade, and a lintel above (some with a keystone). Per-window variation from
+  the existing window hash: three glazing tints around the style's glass colour,
+  a roller blind, drawn curtains, a shutter-as-window on a quarter, and — upper
+  floors only — an occasional flower box or iron window guard.
+- **Front doors.** The middle bay of a ground floor now carries a proper door:
+  casing, two raised panels with highlights, fanlight, brass knob, stone step,
+  and on some a hood mould. Door colour picks from three per building.
+- **Shopfronts** got a pane treatment of their own (a lit shelf line low down)
+  and the awning became striped with a shadowed valance edge.
+- **Distance fade.** The new micro-detail is gated on screen-space derivatives
+  (`fwidth`), so louvres, glazing bars, guards, flower boxes and brick mortar
+  fade out instead of moiréing into noise at overview zoom. The Kyoto 竪格子/格子 lattices
+  were also coarsened (60 → 22 stripes) for the same reason.
+- **Contact shadows.** One radial-gradient stamp instanced under every person,
+  cyclist, car, cafe table, lamp, bollard and tree trunk (plus a soft darkening
+  under hulls on the water). The small moving figures no longer float.
+
+Provenance, stated plainly: the reference site was read only to decide *which*
+details a window needs (reveal, sash, blind, sill, lintel — ideas, which are not
+anyone's to own). Every measurement and colour above was then derived from how a
+window is actually built (storey ~3 m, sill ~1 m, a ~45 mm glazing bar on a ~1.2 m
+casement, a roller blind descending from the head) and from this project's own
+building attributes (awning cloth, stone trim, style glass colour). No code,
+constants, prose or assets were carried over from it, and the README's
+independence claim holds.
+
 ## 0.12.3
 
 - All buildings — famous included — are now cut at the plot wall, 35 cm

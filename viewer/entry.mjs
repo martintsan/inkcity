@@ -103,6 +103,24 @@ diffuseColor.rgb *= 0.95 + 0.07*mot + 0.02*(h21(gl_FragCoord.xy)-0.5);`);
   return mat;
 }
 
+/* ---- contact shadows: a soft radial stamp under every small object -------
+ * An ellipse of shade at each foot is what keeps people, cars, tables and
+ * bollards from floating. Static ones merge into one instanced
+ * mesh; movers carry their own and follow in their tick. */
+const shadowTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const cx = cv.getContext('2d');
+  const g = cx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  g.addColorStop(0, 'rgba(0,0,0,0.85)');
+  g.addColorStop(0.55, 'rgba(0,0,0,0.4)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  cx.fillStyle = g; cx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+})();
+const shadowGeo = new THREE.PlaneGeometry(1, 1); shadowGeo.rotateX(-Math.PI / 2);
+const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x4a3d28, transparent: true, opacity: 0.4, depthWrite: false });
+const contacts = [];   // {x, y, sx, sz} collected by the street-furniture blocks
+
 /* palette-role materials swap to the dusk palette on toggle */
 const duskSwap = [], duskUniforms = [], reflectors = [];
 const SEASONS = (DATA.seasons && DATA.seasons.length && DATA.seasons) || [DATA.season || 'summer'];
@@ -144,16 +162,74 @@ const FACADE_FS = `
   float hash(float n){ return fract(sin(n) * 43758.5453); }
   float h21(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+  /* one glass pane, q in [0,1]^2 inside the glazing rect.
+   * Every proportion here comes from how a window is actually built: a storey is
+   * ~3 m with the sill ~1 m up and the head ~2.3 m (which is what the caller's
+   * 0.30–0.80 band means); a glazing bar is a ~45 mm timber on a ~1.2 m
+   * casement ≈ 0.037 of the pane, a transom ≈ 0.05; on a Ligurian casement the
+   * upper light is the smaller one, so the transom sits under the middle
+   * (0.42), or over it (0.62) where a bay is divided the other way; a roller
+   * blind (tenda) descends from the head, typically a third or three-quarters
+   * down; curtains drawn from the centre leave a valance plus two side panels.
+   * Cloth and stone colours are the building's own awning / trim attributes, so
+   * each style keeps its palette. The fine factor gates thin layers by
+   * distance, so none of it has to survive being seen from far away. */
+  vec3 pane(vec2 q, float d, float h, float lit, float fine){
+    float tint = hash(h * 5.3 + 6.7);   // glass soot / sky tint
+    float way  = hash(h * 3.7 + 1.1);   // which way the bay is divided
+    float wear = hash(h * 9.1 + 2.3);   // blind / curtain state
+    vec3 glz = glass * (0.86 + 0.28 * tint) + vec3(0.012, 0.02, 0.03) * (1.0 - tint);
+    float split = way < 0.5 ? 0.42 : 0.62;
+    vec3 c = glz;
+    c = mix(c, mix(glz, vec3(0.80, 0.87, 0.86), 0.5), step(split, q.y) * 0.6);
+    c *= 1.0 - 0.25 * smoothstep(0.84, 1.0, q.y);        // head of the reveal stays dark
+    if(lit > 0.5){
+      c = mix(vec3(1.0, 0.72, 0.35), vec3(1.0, 0.85, 0.55), tint);
+      if(wear < 0.3) c *= 0.88;                          // a half-drawn blind dims it
+    } else if(wear > 0.80){
+      float drop = wear > 0.93 ? 1.0 : (wear > 0.86 ? 0.75 : 0.35);
+      if(q.y > 1.0 - drop) c = mix(band(vAwning, d), glz, 0.3);
+    } else if(wear < 0.28){
+      float panel = 0.14 + 0.10 * hash(h * 7.7);
+      if(q.y > 0.82 || q.x < panel || q.x > 1.0 - panel)
+        c = mix(band(vTrim, d) * 1.06 + vec3(0.02), glz, 0.35);
+    }
+    if(dusk > 0.5 && lit < 0.5) c *= 0.5;                // unlit rooms go dark
+    float bar = max(1.0 - smoothstep(0.018, 0.037, abs(q.x - 0.5)),
+                    1.0 - smoothstep(0.016, 0.05, abs(q.y - split)));
+    if(way > 0.66) bar = max(bar, 1.0 - smoothstep(0.014, 0.04, abs(q.y - 0.85)));
+    return mix(c, vTrim, bar * fine * 0.9);
+  }
+  /* ground-floor shopfront: display glass (a warm shelf line low down), a
+   * striped awning with a valance shadow; some shops stay dark at dusk */
+  vec3 shopFront(vec2 f, float d, float fine, float hs){
+    vec3 c = band(vWall, d);
+    if(f.y > 0.15 && f.y < 0.7 && f.x > 0.08 && f.x < 0.92){
+      vec2 q = vec2((f.x - 0.08) / 0.84, (f.y - 0.15) / 0.55);
+      c = pane(q, d, hs * 3.1, dusk > 0.5 && hs < 0.55 ? 1.0 : 0.0, fine);
+      if(dusk < 0.5 && q.y < 0.2) c = mix(c, band(vAwning, d), 0.3);
+    }
+    if(f.y > 0.72 && f.y < 0.9){
+      c = band(vAwning, d);
+      c = mix(c, band(vAwning, d) * 1.18 + vec3(0.04), step(0.5, fract(f.x * 6.0)) * 0.5);
+      if(f.y < 0.745) c *= 0.85;
+    }
+    return c;
+  }
   void main(){
     vec3 n = normalize(vN);
     float d = dot(n, normalize(lightDir));
     vec3 col = band(vWall, d);
+    float fine = 1.0 - smoothstep(0.025, 0.07, fwidth(vUv.x) + fwidth(vUv.y));
     if(abs(n.y) < 0.5){
       if(vType > 1.5 && vType < 2.5){
-        // brick: faint running-bond mortar shading over the whole wall
+        // brick: faint running-bond mortar shading over the whole wall. The
+        // 0.35 m course is under a pixel from far off, so it fades rather than
+        // moirés into a grey wash.
         float row = floor(vWp.y / 0.35);
         vec2 bp = vec2(mod(vWp.x + vWp.z + mod(row, 2.0) * 0.45, 0.9), mod(vWp.y, 0.35));
-        if(bp.x < 0.07 || bp.y < 0.055) col *= 0.9;
+        float brickVis = 1.0 - smoothstep(0.06, 0.22, fwidth(vWp.y) + fwidth(vWp.x + vWp.z));
+        if(bp.x < 0.07 || bp.y < 0.055) col *= 1.0 - 0.1 * brickVis;
       }
       float fu = fract(vUv.x);
       float fv = fract(vUv.y);
@@ -173,31 +249,40 @@ const FACADE_FS = `
           float mw = step(0.20, q) * step(q, 0.42) + step(0.58, q) * step(q, 0.80);
           if(mw > 0.5 && fv > 0.3 && fv < 0.78){
             col = band(vShutter, d) * 0.72;                       // the recess
-            col = mix(col, band(vShutter, d), step(0.5, fract(q * 60.0)) * 0.9);  // 竪格子
+            col = mix(col, band(vShutter, d), step(0.5, fract(q * 22.0)) * 0.9 * fine);  // 竪格子
           }
           if(!pale && fu > 0.07 && fu < 0.93)
-            col = mix(col, band(vShutter, d), step(0.5, fract(q * 12.0)) * 0.6);
+            col = mix(col, band(vShutter, d), step(0.5, fract(q * 12.0)) * 0.6 * fine);
         } else if(ground && vShop > 0.5){
           float hs = hash(floor(vUv.x) * 3.7 + vSeed * 91.0);
           col = band(vWall, d);
           if(fu > 0.10 && fu < 0.90 && fv > 0.12 && fv < 0.76){
-            col = dusk > 0.5 ? (hs < 0.5 ? mix(vec3(1.0,0.80,0.48), vec3(1.0,0.88,0.62), hs/0.5) : band(glass*0.5, d)) : band(glass*0.9, d);
-            col = mix(col, band(vShutter, d), step(0.5, fract(fu * 11.0)) * 0.5); // 格子 over the glass
+            col = pane(vec2((fu - 0.10) / 0.80, (fv - 0.12) / 0.64), d, hs * 3.1, dusk > 0.5 && hs < 0.5 ? 1.0 : 0.0, fine);
+            col = mix(col, band(vShutter, d), step(0.5, fract(fu * 11.0)) * 0.5 * fine); // 格子 over the glass
           }
-          if(fv > 0.78 && fv < 0.93) col = band(vAwning, d);                     // のれん
+          if(fv > 0.78 && fv < 0.93){                                            // のれん, split into panels
+            col = band(vAwning, d);
+            if(fract(fu * 3.0) < 0.05) col *= 0.78;
+          }
         } else {
           col = band(vWall, d);
           if(fu > 0.10 && fu < 0.90 && fv > 0.14 && fv < 0.88){
             bool lit = dusk > 0.5 && h < 0.3;
             col = lit ? mix(vec3(1.0,0.74,0.4), band(vWall, d), 0.4) : band(vWall, d) * 0.72;
-            col = mix(col, band(vShutter, d), step(0.5, fract(fu * 11.0)) * 0.8);
+            col = mix(col, band(vShutter, d), step(0.5, fract(fu * 11.0)) * 0.8 * fine);
           }
         }
       } else if(vType > 3.5){
-        // office: ribbon glazing with mullions
+        // office: ribbon glazing over spandrel bands, sky reflection high in
+        // each pane, per-bay light at dusk instead of a uniformly lit slab
         if(fv > 0.15 && fv < 0.85){
-          col = dusk > 0.5 ? vec3(0.95, 0.8, 0.5) : band(glass, d);
+          float ho = hash(floor(vUv.x) * 1.3 + fl * 7.0 + vSeed * 41.0);
+          vec3 g = mix(band(glass, d), vec3(0.82, 0.88, 0.87), 0.35 * smoothstep(0.45, 0.85, fv));
+          col = dusk > 0.5 ? (ho < 0.5 ? mix(vec3(1.0,0.82,0.5), vec3(0.95,0.88,0.66), ho*2.0) : g*0.5) : g;
           if(fract(vUv.x) < 0.05 || fract(vUv.x) > 0.95) col = mix(col, ink, 0.45);
+          col = mix(col, ink, (1.0 - smoothstep(0.01, 0.03, abs(fract(vUv.x * 2.0) - 0.5))) * 0.25 * fine);
+        } else {
+          col = band(vWall, d) * 0.88;
         }
       } else if(vType > 2.5){
         // plain civic / chapel wall: bare, floor lines only (below)
@@ -208,39 +293,90 @@ const FACADE_FS = `
         if(quoin) col = band(vTrim, d) * 0.92;
         if(vUv.y > vLv - 0.14) col = band(vTrim, d);
         if(fv < 0.05) col = mix(col, band(vTrim, d), 0.6);
-        bool win = fu > 0.36 && fu < 0.64 && fv > 0.30 && fv < 0.82;
+        if(fl < 0.5 && fv < 0.06) col = mix(col, vec3(0.45, 0.44, 0.42), 0.22);   // plinth
+        bool win = fu > 0.38 && fu < 0.62 && fv > 0.32 && fv < 0.80;
         bool sur = fu > 0.30 && fu < 0.70 && fv > 0.24 && fv < 0.88 && !win;
         if(sur) col = band(vTrim, d);
         bool closed = h >= open;
-        float slat = step(0.5, fract(fv * 16.0));
+        float slat = mix(0.0, step(0.5, fract(fv * 16.0)), fine * fine);   // louvres only near up
         if(closed && fu > 0.34 && fu < 0.66 && fv > 0.30 && fv < 0.82){
           col = band(vShutter, d) * mix(1.0, 0.82, slat);
         } else {
-          if(win) col = dusk > 0.5 ? (h < 0.42 ? mix(vec3(1.0,0.72,0.35), vec3(1.0,0.85,0.55), h/0.42) : band(glass*0.45, d)) : band(glass, d);
-          if(win && ((fu > 0.49 && fu < 0.51) || (fv > 0.55 && fv < 0.57))) col = ink;
+          // dark recess, then the sash, then the glass in front of both
+          if(fu > 0.33 && fu < 0.67 && fv > 0.27 && fv < 0.85) col = mix(band(vWall, d), ink, 0.5);
+          if(fu > 0.36 && fu < 0.64 && fv > 0.30 && fv < 0.82) col = band(h < 0.25 ? vShutter : vTrim, d);
+          if(win) col = pane(vec2((fu - 0.38) / 0.24, (fv - 0.32) / 0.48), d, h, dusk > 0.5 && h < 0.42 ? 1.0 : 0.0, fine);
           bool op = !closed && (fu > 0.28 && fu < 0.36 || fu > 0.64 && fu < 0.72) && fv > 0.30 && fv < 0.82;
           if(op) col = band(vShutter, d) * mix(1.0, 0.82, slat);
         }
+        // stone sill + its shadow, painted lintel above
+        if(fu > 0.28 && fu < 0.72 && fv > 0.23 && fv < 0.255) col *= 0.72;
+        if(fu > 0.30 && fu < 0.70 && fv > 0.255 && fv < 0.285) col = band(mix(vTrim, vec3(0.55,0.53,0.5), 0.3), d);
+        if(fu > 0.30 && fu < 0.70 && fv > 0.84 && fv < 0.885) col = band(mix(vWall, vTrim, 0.5), d) * 0.95;
+        // flower box on a few upper sills — the Ligurian signature (near detail)
+        if(fine > 0.6 && fl >= 1.0 && hash(h * 17.3) < 0.16 && fu > 0.30 && fu < 0.70){
+          if(fv > 0.19 && fv < 0.245) col = band(vec3(0.62, 0.36, 0.26), d);
+          if(fv > 0.24 && fv < 0.285){
+            col = band(vec3(0.3, 0.48, 0.26), d);
+            float flw = h21(floor(vec2(fu, fv) * vec2(70.0, 110.0)));
+            if(flw > 0.72) col = flw > 0.86 ? vec3(0.9, 0.45, 0.4) : vec3(0.95, 0.85, 0.6);
+          }
+        }
         if(fl < 0.5 && vShop > 0.5){
           float hs = hash(floor(vUv.x) * 3.7 + vSeed * 91.0);
-          if(fv > 0.15 && fv < 0.7 && fu > 0.08 && fu < 0.92) col = dusk > 0.5 ? (hs < 0.55 ? mix(vec3(1.0,0.80,0.48), vec3(1.0,0.88,0.62), hs/0.55) : band(glass*0.45, d)) : band(glass, d);
-          if(fv > 0.72 && fv < 0.9) col = band(vAwning, d);
+          col = shopFront(vec2(fu, fv), d, fine, hs);
         }
       } else if(fl < 0.5 && vShop > 0.5){
-        // ground-floor shopfront: big glass + awning band; some shops stay dark
+        // ground-floor shopfront: display glass + striped awning
         float hs = hash(floor(vUv.x) * 3.7 + vSeed * 91.0);
-        if(fv > 0.15 && fv < 0.7 && fu > 0.08 && fu < 0.92) col = dusk > 0.5 ? (hs < 0.55 ? mix(vec3(1.0,0.80,0.48), vec3(1.0,0.88,0.62), hs/0.55) : band(glass*0.45, d)) : band(glass, d);
-        if(fv > 0.72 && fv < 0.9) col = band(vAwning, d);
+        col = shopFront(vec2(fu, fv), d, fine, hs);
       } else {
-        bool win = fu > 0.30 && fu < 0.70 && fv > 0.34 && fv < 0.80;
-        bool shut = (fu > 0.14 && fu < 0.30 || fu > 0.70 && fu < 0.86) && fv > 0.34 && fv < 0.80;
-        // at dusk only some windows are lit, per window + per building
-        if(win) col = dusk > 0.5 ? (h < 0.42 ? mix(vec3(1.0,0.72,0.35), vec3(1.0,0.85,0.55), h/0.42) : band(glass*0.45, d)) : band(glass, d);
-        if(shut) col = band(vShutter, d);
-        // fine ink frame + sill
-        bool frame = (fu > 0.285 && fu < 0.30 || fu > 0.70 && fu < 0.715) && fv > 0.32 && fv < 0.82;
-        bool sill = fu > 0.28 && fu < 0.72 && fv > 0.32 && fv < 0.345;
-        if(frame || sill) col = ink;
+        if(fl < 0.5 && fv < 0.06) col = mix(col, vec3(0.45, 0.44, 0.42), 0.22);   // plinth
+        // the middle bay of the ground floor carries the front door: casing,
+        // two raised panels, a fanlight, brass knob and a stone step
+        bool doorBay = fl < 0.5 && vNb > 1.5 && floor(vUv.x) == floor(vNb * 0.5);
+        if(doorBay){
+          float hd = hash(vSeed * 13.7);
+          vec3 doorC = mix(vShutter, hd < 0.33 ? vec3(0.16,0.26,0.2) : (hd < 0.66 ? vec3(0.35,0.16,0.12) : vec3(0.15,0.2,0.3)), 0.55);
+          if(fu > 0.30 && fu < 0.70 && fv > 0.02 && fv < 0.86) col = band(vTrim, d);
+          if(fu > 0.34 && fu < 0.66 && fv > 0.05 && fv < 0.82) col = band(doorC, d);
+          bool p1 = fu > 0.39 && fu < 0.61 && fv > 0.12 && fv < 0.40;
+          bool p2 = fu > 0.39 && fu < 0.61 && fv > 0.47 && fv < 0.72;
+          if(p1 || p2){
+            col = band(doorC, d) * 0.8;
+            if(fu > 0.41 && fu < 0.59 && ((fv > 0.15 && fv < 0.37) || (fv > 0.50 && fv < 0.69))) col = band(doorC, d) * 0.92;
+            if((fv > 0.385 && fv < 0.40) || (fv > 0.705 && fv < 0.72)) col = mix(col, vec3(1.0,0.95,0.85), 0.25);
+          }
+          if(fu > 0.36 && fu < 0.64 && fv > 0.76 && fv < 0.82) col = band(glass, d);
+          if(fu > 0.585 && fu < 0.615 && fv > 0.42 && fv < 0.45) col = vec3(0.81, 0.67, 0.45);
+          if(fu > 0.28 && fu < 0.72 && fv < 0.045) col = band(vec3(0.72, 0.69, 0.63), d);
+          if(hd > 0.5 && fu > 0.26 && fu < 0.74 && fv > 0.86 && fv < 0.92) col = band(vTrim, d) * 0.9;
+        } else {
+          // residential window: dark reveal → sash → glass → sill + lintel,
+          // louvred shutters flanking; a share get a flower box or iron guard
+          bool win = fu > 0.33 && fu < 0.67 && fv > 0.35 && fv < 0.79;
+          if(fu > 0.27 && fu < 0.73 && fv > 0.285 && fv < 0.85) col = mix(band(vWall, d), ink, 0.5);
+          if(fu > 0.30 && fu < 0.70 && fv > 0.32 && fv < 0.82) col = band(h < 0.25 ? vShutter : vTrim, d);
+          if(win) col = pane(vec2((fu - 0.33) / 0.34, (fv - 0.35) / 0.44), d, h, dusk > 0.5 && h < 0.42 ? 1.0 : 0.0, fine);
+          if(win && fv < 0.52 && hash(h * 23.1) < 0.1 && fract(fu * 16.0) < 0.16) col = mix(col, ink, 0.55 * fine);
+          bool shut = (fu > 0.14 && fu < 0.30 || fu > 0.70 && fu < 0.86) && fv > 0.32 && fv < 0.82;
+          if(shut){
+            col = band(vShutter, d) * mix(1.0, 0.82, mix(0.0, step(0.5, fract(fv * 16.0)), fine * fine));
+            if(fv > 0.565 && fv < 0.585) col *= 0.8;                     // mid rail
+          }
+          if(fu > 0.28 && fu < 0.72 && fv > 0.265 && fv < 0.295) col *= 0.72;      // sill shade
+          if(fu > 0.27 && fu < 0.73 && fv > 0.295 && fv < 0.32) col = band(mix(vTrim, vec3(0.55,0.53,0.5), 0.3), d);
+          if(fu > 0.27 && fu < 0.73 && fv > 0.84 && fv < 0.895) col = band(mix(vWall, vTrim, 0.5), d) * 0.95;
+          if(hash(h * 11.9) < 0.3 && fine > 0.6 && fu > 0.46 && fu < 0.54 && fv > 0.84 && fv < 0.915) col = band(mix(vTrim, vec3(0.55,0.53,0.5), 0.3), d); // keystone
+          if(fine > 0.6 && fl >= 1.0 && hash(h * 17.3) < 0.10 && fu > 0.28 && fu < 0.72){
+            if(fv > 0.22 && fv < 0.27) col = band(vec3(0.62, 0.36, 0.26), d);
+            if(fv > 0.265 && fv < 0.30){
+              col = band(vec3(0.3, 0.48, 0.26), d);
+              float flw = h21(floor(vec2(fu, fv) * vec2(70.0, 110.0)));
+              if(flw > 0.72) col = flw > 0.86 ? vec3(0.9, 0.45, 0.4) : vec3(0.95, 0.85, 0.6);
+            }
+          }
+        }
       }
       if(fv < 0.03) col = mix(col, ink, 0.2);
       // balcony: slab + balusters under some (or all) upper-floor windows
@@ -623,6 +759,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
       heads.setMatrixAt(i, dummy.matrix);
     });
     scene.add(poles); scene.add(heads);
+    for (const [x, y] of spots) contacts.push({ x, y, sx: 1.0, sz: 1.0 });
   }
 }
 
@@ -659,6 +796,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
     });
     cones.instanceColor.needsUpdate = true;
     scene.add(tops); scene.add(legs); scene.add(cones); scene.add(upoles); scene.add(chairs);
+    tables.forEach(([x, y]) => contacts.push({ x, y, sx: 2.7, sz: 2.7 }));
   }
 }
 
@@ -709,6 +847,8 @@ let lifeTick = () => {};
   const pedHead = im(sph, toon(0xd9b48f), peds.length);
   const bikeFrame = im(unit.clone(), toon(0x2a2620), bikes.length);
   const bikeRider = im(unit.clone(), toon(0xffffff), bikes.length);
+  const shIm = im(shadowGeo, shadowMat, cars.length + peds.length + bikes.length);
+  shIm.renderOrder = 1;
   const umbMat = toon(0xffffff);
   const umbrellas = im(new THREE.ConeGeometry(0.55, 0.3, 8), umbMat, peds.length);
   const umbCols = ['#b8483b', '#2f5f8a', '#337446', '#e8e2d0'];
@@ -730,6 +870,7 @@ let lifeTick = () => {};
       dummy.rotation.set(0, s.th, 0);
       dummy.position.set(s.x, s.g + 0.45, s.y); dummy.scale.set(3.3, 0.6, 1.5); dummy.updateMatrix(); carBody.setMatrixAt(i, dummy.matrix);
       dummy.position.set(s.x - Math.cos(s.th) * 0.25, s.g + 0.98, s.y + Math.sin(s.th) * 0.25); dummy.scale.set(1.6, 0.5, 1.3); dummy.updateMatrix(); carCab.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x, s.g + 0.075, s.y); dummy.scale.set(3.9, 1, 2.0); dummy.updateMatrix(); shIm.setMatrixAt(i, dummy.matrix);
     });
     peds.forEach((a, i) => {
       const s = place(a, t, Math.min(1.0, a.p.w * 0.5 - 0.25) || 0.6);
@@ -740,14 +881,16 @@ let lifeTick = () => {};
       if (wxMode === 'rain' && i % 2 === 0) { dummy.position.set(s.x, s.g + 1.98 + bob, s.y); dummy.scale.set(1, 1, 1); }
       else { dummy.position.set(0, -60, 0); dummy.scale.set(0.001, 0.001, 0.001); }
       dummy.updateMatrix(); umbrellas.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x, s.g + 0.075, s.y); dummy.scale.set(1.05, 1, 0.8); dummy.updateMatrix(); shIm.setMatrixAt(cars.length + i, dummy.matrix);
     });
     bikes.forEach((a, i) => {
       const s = place(a, t, Math.min(1.0, a.p.w * 0.5 - 0.3) || 0.6);
       dummy.rotation.set(0, s.th, 0);
       dummy.position.set(s.x, s.g + 0.42, s.y); dummy.scale.set(1.5, 0.14, 0.35); dummy.updateMatrix(); bikeFrame.setMatrixAt(i, dummy.matrix);
       dummy.position.set(s.x, s.g + 1.05, s.y); dummy.scale.set(0.4, 0.85, 0.32); dummy.updateMatrix(); bikeRider.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(s.x, s.g + 0.075, s.y); dummy.scale.set(1.9, 1, 0.7); dummy.updateMatrix(); shIm.setMatrixAt(cars.length + peds.length + i, dummy.matrix);
     });
-    for (const m of [carBody, carCab, pedTorso, pedHead, bikeFrame, bikeRider, umbrellas]) { if (m.count) m.instanceMatrix.needsUpdate = true; }
+    for (const m of [carBody, carCab, pedTorso, pedHead, bikeFrame, bikeRider, umbrellas, shIm]) { if (m.count) m.instanceMatrix.needsUpdate = true; }
   };
   lifeTick(0);
   for (const m of [carBody, pedTorso, bikeRider]) if (m && m.count && m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -1207,6 +1350,9 @@ let boatTick = () => {};
     DATA.boats.forEach((b, i) => entries.push({ im: cabIm, k: i, b, i, part: 'cab' }));
     ims.push(cabIm); scene.add(cabIm);
   }
+  const bSh = DATA.boats.length ? new THREE.InstancedMesh(shadowGeo,
+    new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x1e3a40, transparent: true, opacity: 0.22, depthWrite: false }), DATA.boats.length) : null;
+  if (bSh) { bSh.renderOrder = 1; scene.add(bSh); }
   boatTick = t => {
     for (const e of entries) {
       const L = e.b.l || 7, W = L * 0.3, a = e.b.a || 0;
@@ -1216,8 +1362,13 @@ let boatTick = () => {};
       else { dummy.position.set(e.b.x - Math.cos(a) * L * 0.15, 1.0 + bob, e.b.y + Math.sin(a) * L * 0.15); dummy.scale.set(L * 0.3, 0.7, W * 0.7); }
       dummy.updateMatrix();
       e.im.setMatrixAt(e.k, dummy.matrix);
+      if (bSh && e.part === 'hull') {
+        dummy.position.y = 0.18; dummy.scale.set(L * 1.15, 1, W * 1.6); dummy.updateMatrix();
+        bSh.setMatrixAt(e.i, dummy.matrix);
+      }
     }
     for (const im of ims) im.instanceMatrix.needsUpdate = true;
+    if (bSh) bSh.instanceMatrix.needsUpdate = true;
   };
   boatTick(0);
 }
@@ -1232,6 +1383,21 @@ if ((DATA.quays || []).length) {
     bs.setMatrixAt(i, dummy.matrix);
   });
   scene.add(bs);
+  DATA.quays.forEach(q => contacts.push({ x: q.x, y: q.y, sx: 0.6, sz: 0.6 }));
+}
+
+/* static contact shadows: lamps, cafe tables, bollards, tree trunks — one draw */
+for (const [i, t] of DATA.trees.entries()) contacts.push({ x: t.x, y: t.y, sx: treeRad(t, i) * 0.7, sz: treeRad(t, i) * 0.7 });
+if (contacts.length) {
+  const im = new THREE.InstancedMesh(shadowGeo, shadowMat, contacts.length);
+  const dummy = new THREE.Object3D();
+  contacts.forEach((c, i) => {
+    dummy.position.set(c.x, elevAt(c.x, c.y) + 0.075, c.y);
+    dummy.scale.set(c.sx, 1, c.sz); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    im.setMatrixAt(i, dummy.matrix);
+  });
+  im.renderOrder = 1;
+  scene.add(im);
 }
 
 /* ---- water ripples: a few light streaks (the layer drifts) -------------- */

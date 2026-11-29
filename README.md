@@ -38,8 +38,13 @@ node scripts/check.mjs --page dist/index.html --params "dusk=1&season=autumn"   
 
 The engine (`viewer/entry.mjs`) draws buildings with a procedural facade shader
 (window grids aligned per face, shutters, ground-floor shopfronts, and a Kyoto
-`machiya` branch: 格子 lattice, 虫籠窓, plaster 塗屋, a shop with a のれん), 3-band
-toon walls, ink outlines, gabled/hipped roofs that follow the footprint with kawara
+`machiya` branch: 格子 lattice, 虫籠窓, plaster 塗屋, a shop with a のれん). Each
+window is built up in layers — reveal, sash, glazing with a sky reflection,
+mullions, sill and its shade, lintel — with per-window blinds, curtains, guards
+and flower boxes, and front doors on the street bay; the finest layers fade out
+with screen-space derivatives instead of moiréing at overview zoom. Small ground
+objects (people, cars, tables, bollards, trees) sit on a soft contact shadow.
+3-band toon walls, ink outlines, gabled/hipped roofs that follow the footprint with kawara
 or pantile banding and a ridge cap, paved streets with ink edges — where the map
 says `surface=sett` the lane is stone, where it says asphalt it stays asphalt —
 turquoise water with a hint of planar reflection + ripples + bobbing boats,
