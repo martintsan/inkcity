@@ -84,7 +84,7 @@ npm run demo    # full pipeline on Portofino, incl. headless-Chrome check
 ```
 
 CI (GitHub Actions) runs the tests plus an offline pipeline on a synthetic
-fixture and uploads the screenshot. The Portofino demo renders in **232 draw
+fixture and uploads the screenshot. The Portofino demo renders in **248 draw
 calls** (walls merged into one geometry with per-vertex colour attributes;
 roofs, roads, ripples merged; boats instanced). Page chrome: `?lang=zh`.
 

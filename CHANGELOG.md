@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.1
+
+Ink on the rest of the street furniture: lamp posts, cafe parasols, tables,
+chairs and their poles, quay bollards, and the umbrellas walkers carry in the
+rain. The lit lamp head is deliberately left unlined — a glow should read as
+light, not as an outlined object.
+
+Pen sizes follow the same rule as v0.15.0 (a fraction of the thing drawn, then
+clamped); slender parts get a finer nib (poles and legs 0.6–1.1 px, parasol
+canopy up to 2.0) so a terrace does not clot into black at street zoom.
+
+Trees are still not inked on purpose: overlapping crowns would turn a wood into a
+scribble mass. Portofino: 248 draw calls (from 232 — the new outlines, plus
+sources that now draw because ink and object must be culled together).
+
 ## 0.15.0
 
 The small stuff is inked, and the whole scene now draws with one pen.

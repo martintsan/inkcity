@@ -824,6 +824,9 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
       heads.setMatrixAt(i, dummy.matrix);
     });
     scene.add(poles); scene.add(heads);
+    /* the pole takes ink; the lit head does not — a lamp glow should read as
+     * light, not as an outlined object */
+    inkShell(poles, 0.035, 0.7, 1.4);
     for (const [x, y] of spots) contacts.push({ x, y, sx: 1.0, sz: 1.0 });
   }
 }
@@ -861,6 +864,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${jc.r.toFixed(3)}, ${jc.g.toFixed
     });
     cones.instanceColor.needsUpdate = true;
     scene.add(tops); scene.add(legs); scene.add(cones); scene.add(upoles); scene.add(chairs);
+    /* a parasol is the biggest soft shape on a pavement, so it wants the same
+     * pen as a car; the small parts take a finer one so the set does not turn
+     * into a black clot at street zoom */
+    inkShell(cones, 0.12, 0.9, 2.0);
+    inkShell(tops, 0.06, 0.8, 1.7);
+    inkShell(chairs, 0.05, 0.7, 1.5);
+    inkShell(legs, 0.03, 0.6, 1.1);
+    inkShell(upoles, 0.03, 0.6, 1.1);
     tables.forEach(([x, y]) => contacts.push({ x, y, sx: 2.7, sz: 2.7 }));
   }
 }
@@ -973,6 +984,7 @@ let setLifeColours = () => {};
   const shIm = im(shadowGeo, shadowMat, cars.length + peds.length + bikes.length);
   shIm.renderOrder = 1;
   const umbrellas = im(new THREE.ConeGeometry(0.55, 0.3, 8), toon(0xffffff), peds.length);
+  inkShell(umbrellas, 0.05, 0.7, 1.6);
 
   setLifeColours = () => {
     const cold = season === 'winter';
@@ -1631,6 +1643,7 @@ if ((DATA.quays || []).length) {
     bs.setMatrixAt(i, dummy.matrix);
   });
   scene.add(bs);
+  inkShell(bs, 0.05, 0.8, 1.8);
   DATA.quays.forEach(q => contacts.push({ x: q.x, y: q.y, sx: 0.6, sz: 0.6 }));
 }
 
