@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.1
+
+- Zoom now anchors under the cursor / pinch point (`OrbitControls.zoomToCursor`,
+  native ortho support) — zooming no longer drifts to the plot centre and
+  leaves you staring at the soil section.
+- Soil section self-adapts: flat plots get a thin 0.9 m card instead of the
+  3 m block; hilly plots keep the thick cutaway.
+
 ## 0.12.0
 
 Field-tested end to end on Gion, Kyoto — the whole pipeline (fetch → terrain →
