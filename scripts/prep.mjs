@@ -53,12 +53,14 @@ for (const el of data.elements) {
   const t = el.tags || {};
   const rings = ringsOf(el);
   if (t.building && !t['building:part']) {
+    const famous = !!(t.name || t.amenity === 'place_of_worship' || t.historic || /church|cathedral|castle|tower/.test(t.building));
     for (const ring0 of rings) {
       if (ring0.length < 3) continue;
       const c0 = centroid(ring0);
-      const ring = clipPoly(ring0, half); // no overhang past the paper edge
-      if (ring.length < 3 || areaOf(ring) < 6) continue;
-      if (!inPlot(c0) && areaOf(ring) < 0.4 * areaOf(ring0)) continue;
+      const cut = clipPoly(ring0, half); // no overhang past the paper edge
+      if (cut.length < 3 || areaOf(cut) < 6) continue;
+      if (!inPlot(c0) && areaOf(cut) < (famous ? 0.15 : 0.4) * areaOf(ring0)) continue;
+      const ring = famous ? ring0 : cut; // famous buildings stay whole
       const box = obb(ring);
       if (!box || box.L < 3 || box.W < 3) continue;
       buildings.push({ id: el.id, ring: ring.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), obb: { c: box.c.map(n => +n.toFixed(2)), ax: box.ax.map(n => +n.toFixed(4)), L: +box.L.toFixed(2), W: +box.W.toFixed(2) }, lv: +t['building:levels'] || 0, h: parseFloat(t.height) || 0, type: t.building, name: t.name || '', amenity: t.amenity || '', historic: t.historic || '', man_made: t.man_made || '', roofShape: t['roof:shape'] || '' });

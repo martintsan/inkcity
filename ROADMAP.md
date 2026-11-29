@@ -165,7 +165,8 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
   屋顶设备（水箱/空调块）；坡屋顶烟囱。
 - [x] roofTex 程序纹理：kawara 垄 / pantile 波 / slate 带 / tiles 格 / copper 缝
   （按瓦色暖冷自动选 pantile/slate，style.roof.tex 可覆盖）。
-- [ ] 著名建筑不裁切：prep 对 named/landmark 建筑跳过 clip（fetch margin 已够）。
+- [x] 著名建筑不裁切：prep 对 named/landmark（place_of_worship/historic/
+  church|cathedral|castle|tower）跳过 clip，质心在图外也保留 ≥15% 相交者。
 - [x] 笔触与 wash：ink shell/边线逐顶点确定性 jitter（wobble ≈0.06m）；
   toon/facade 填充加双尺度 value-noise mottling + grain（±3% 亮度）。
 
@@ -191,8 +192,10 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
   rain（斜雨丝+伞）/snow、haze、grass 色调、水面 ice 平 sheet。
 - [ ] 树形 7 种 instanced 变体 + 物种规则（Portofino：伞松 + 柏柱）+
   mix/share；照片补树 extra。
-- [ ] 水升级：岸边加深 wash + 亮水线（距岸距离 shader）；平面反射碎成
-  水平软带（band mask）；明暗两种波纹漂移。
+- [x] 水升级：岸边浅→深处加深的 wash（顶点色网格，2m 格距距岸距离场）；
+  平面反射碎成水平软带（sin 调制 mix 强度）。（亮水线条带试过，在防波堤
+  参差轮廓上锯齿，舍弃）。
+  - [ ] 余：冰面（ice）、明暗双波纹。
 - [ ] 夜/节庆：occasion decor（灯笼/串灯）+ crowd；每条 season/occasion
   note 必须带 source/url（schema 强制）。
 - [x] 命名相机视图的前置：URL hash 支持 target（`&t=x,z`），writeHash 同步。

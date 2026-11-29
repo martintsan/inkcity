@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0
+
+- Water upgrade: per-cell colour wash (bright shallow near shore, deepening
+  outward from a distance field) replaces the flat fill; the planar reflection
+  is broken into soft horizontal bands (sin-modulated mix) so it reads as
+  ripple-broken mirror, not a glass sheet. A bright waterline band was tried
+  and removed — jagged on breakwater outlines.
+- Famous buildings (named, place_of_worship, historic, church/castle/tower)
+  are no longer clipped at the plot edge; they stay whole even when their
+  centroid falls outside, as long as ≥ 15% of their area is inside.
+- URL-hash camera restore moved next to OrbitControls creation (the `&t=`
+  target now sticks); `writeHash` keeps position + target + zoom in sync.
+
 ## 0.6.0
 
 - Street life: instanced pedestrians, cyclists and cars moving along road

@@ -46,6 +46,18 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
 controls.enablePan = false; controls.minZoom = 0.5; controls.maxZoom = 6;
 controls.maxPolarAngle = Math.PI * 0.49;
+{
+  // restore camera from the URL hash (after controls exist so the target sticks)
+  const m = location.hash.match(/p=([-0-9.,]+)&z=([0-9.]+)/);
+  if (m) {
+    const [x, y, z] = m[1].split(',').map(Number);
+    if ([x, y, z].every(Number.isFinite)) camera.position.set(x, y, z);
+    const z2 = parseFloat(m[2]);
+    if (Number.isFinite(z2) && z2 > 0) { camera.zoom = z2; camera.updateProjectionMatrix(); }
+    const mt = location.hash.match(/t=([-0-9.]+),([-0-9.]+)/);
+    if (mt) { const tx = +mt[1], tz = +mt[2]; if (Number.isFinite(tx) && Number.isFinite(tz)) controls.target.set(tx, elevAt(tx, tz), tz); }
+  }
+}
 
 /* ---- light + toon ramp -------------------------------------------------- */
 const ambient = new THREE.AmbientLight(0xffffff, 0.55);
@@ -327,27 +339,59 @@ function wallGeometry(b, base = 0) {
   scene.add(skirt);
 }
 
-/* ---- water -------------------------------------------------------------- */
-for (const poly of DATA.water) {
-  if (poly.length < 3) continue;
-  const s = new THREE.Shape();
-  poly.forEach(([x, y], i) => i ? s.lineTo(x, -y) : s.moveTo(x, -y));
-  s.closePath();
-  const wm = palMat('water', DATA.palette.water); wm.side = THREE.DoubleSide;
-  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), wm);
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.12;
-  scene.add(m);
-  // planar reflection, mostly flat water colour with a hint of mirror image
-  const refl = new Reflector(new THREE.ShapeGeometry(s), { clipBias: 0.003, textureWidth: 1024, textureHeight: 1024, color: 0xb9d4d6 });
-  refl.material.uniforms.water = { value: new THREE.Color(DATA.palette.water) };
-  duskUniforms.push(refl.material.uniforms.water);
-  refl.material.fragmentShader = refl.material.fragmentShader
-    .replace('uniform vec3 color;', 'uniform vec3 color;\nuniform vec3 water;')
-    .replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );',
-      'gl_FragColor = vec4( mix( water, blendOverlay( base.rgb, color ), 0.3 ), 1.0 );');
-  refl.rotation.x = -Math.PI / 2; refl.position.y = 0.125;
-  scene.add(refl);
-  reflectors.push(refl);
+/* ---- water: shore wash + bright waterline + drifting banded reflection --- */
+{
+  const base = new THREE.Color(DATA.palette.water);
+  const deepC = base.clone().multiplyScalar(0.84);
+  const shalC = base.clone().lerp(new THREE.Color('#ffffff'), 0.55);
+  const dw = new THREE.Color((DATA.paletteDusk || {}).water || DATA.palette.water);
+  const tint = new THREE.Color(dw.r / (base.r || 1), dw.g / (base.g || 1), dw.b / (base.b || 1));
+  for (const poly of DATA.water) {
+    if (poly.length < 3) continue;
+    const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const dEdge = p => {
+      let mn = 1e9;
+      for (let i = 0; i < poly.length - 1; i++) {
+        const a = poly[i], b = poly[i + 1];
+        const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+        mn = Math.min(mn, Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t));
+      }
+      return mn;
+    };
+    const cell = 2, pos = [], col = [];
+    const cbuf = new THREE.Color();
+    for (let gy = y0; gy < y1; gy += cell) for (let gx = x0; gx < x1; gx += cell) {
+      const cxm = gx + cell / 2, cym = gy + cell / 2;
+      if (!inPoly([cxm, cym], poly)) continue;
+      const d = dEdge([cxm, cym]);
+      cbuf.copy(shalC).lerp(deepC, Math.min(1, d / 7));
+      const q = [[gx, gy], [gx + cell, gy], [gx + cell, gy + cell], [gx, gy + cell]];
+      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(q[k][0], 0.12, q[k][1]); col.push(cbuf.r, cbuf.g, cbuf.b); }
+    }
+    if (!pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const wm = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    duskSwap.push({ m: wm, day: new THREE.Color(0xffffff), dusk: tint });
+    scene.add(new THREE.Mesh(g, wm));
+    // planar reflection broken into soft horizontal bands, like ripples do
+    const s = new THREE.Shape();
+    poly.forEach(([x, y], i) => i ? s.lineTo(x, -y) : s.moveTo(x, -y));
+    s.closePath();
+    const refl = new Reflector(new THREE.ShapeGeometry(s), { clipBias: 0.003, textureWidth: 1024, textureHeight: 1024, color: 0xb9d4d6 });
+    refl.material.uniforms.water = { value: new THREE.Color(DATA.palette.water) };
+    duskUniforms.push(refl.material.uniforms.water);
+    refl.material.fragmentShader = refl.material.fragmentShader
+      .replace('uniform vec3 color;', 'uniform vec3 color;\nuniform vec3 water;')
+      .replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );',
+        'float bandv = 0.22 + 0.13 * sin( vUv.y * 150.0 );\n\tgl_FragColor = vec4( mix( water, blendOverlay( base.rgb, color ), bandv ), 1.0 );');
+    refl.rotation.x = -Math.PI / 2; refl.position.y = 0.125;
+    scene.add(refl);
+    reflectors.push(refl);
+  }
 }
 /* lawns + wood floors, draped over the terrain as clipped grid cells */
 for (const l of DATA.lawns) {
@@ -1097,17 +1141,6 @@ function writeHash() {
   history.replaceState(null, '', `#p=${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}&z=${camera.zoom.toFixed(2)}${ts}`);
 }
 controls.addEventListener('end', writeHash);
-{
-  const m = location.hash.match(/p=([-0-9.,]+)&z=([0-9.]+)/);
-  if (m) {
-    const [x, y, z] = m[1].split(',').map(Number);
-    if ([x, y, z].every(Number.isFinite)) camera.position.set(x, y, z);
-    const z2 = parseFloat(m[2]);
-    if (Number.isFinite(z2) && z2 > 0) { camera.zoom = z2; camera.updateProjectionMatrix(); }
-    const mt = location.hash.match(/t=([-0-9.]+),([-0-9.]+)/);
-    if (mt) { const tx = +mt[1], tz = +mt[2]; if (Number.isFinite(tx) && Number.isFinite(tz)) controls.target.set(tx, elevAt(tx, tz), tz); }
-  }
-}
 
 /* ---- resize / loop ------------------------------------------------------ */
 function resize() {
