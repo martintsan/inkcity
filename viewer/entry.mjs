@@ -891,7 +891,7 @@ let setLifeColours = () => {};
       if (d < 0.05) continue;
       segs.push({ a, b, d, acc }); acc += d;
     }
-    if (acc > 15 && segs.length) paths.push({ kind: r.kind, len: acc, segs, w: r.w });
+    if (acc > 15 && segs.length) paths.push({ id: paths.length, kind: r.kind, len: acc, segs, w: r.w });
   }
   const at = (p, s) => {
     s = ((s % p.len) + p.len) % p.len;
@@ -914,6 +914,50 @@ let setLifeColours = () => {};
   const cars = mk(motor, Math.min(24, Math.round(mLen / 70)), 5.5);
   const peds = mk(walkable, Math.min(90, Math.round(wLen / 26)), 1.15);
   const bikes = mk(walkable, Math.min(12, Math.round(wLen / 160)), 2.8);
+
+  /* ---- traffic discipline ------------------------------------------------
+   * Without this every car picked a random lateral offset that could be on
+   * either side, and since the offset is measured to the right of *its own*
+   * direction of travel, half the traffic drove in the oncoming lane and two
+   * cars meeting simply passed through each other. Real rules instead:
+   *
+   *   - where the map says one-way, the map is obeyed (prep passes OSM's oneway
+   *     through, signed by the way's own digitised direction);
+   *   - otherwise a street wide enough for two cars gets one lane per direction,
+   *     each driven on the right of its own heading;
+   *   - a street too narrow for two cars is one-way, which is what a 3.5 m lane
+   *     through a machiya block is in reality;
+   *   - cars sharing a lane keep one pace and even spacing, so nobody rear-ends
+   *     or gradually drives through the car in front.
+   */
+  const CAR_MAX_W = 1.8;                        // the widest body we draw
+  const TWO_WAY_MIN = CAR_MAX_W * 2 + 0.6;      // two lanes plus a hand's width
+  for (const a of cars) {
+    const w = a.p.w || 5;
+    const narrow = w < TWO_WAY_MIN;
+    a.oneWay = !!a.p.oneway || narrow;
+    if (a.p.oneway) a.dir = a.p.oneway;                       // what the map says
+    else if (narrow) a.dir = a.p.id % 2 ? 1 : -1;             // stable per street
+    /* metres to the right of one's own heading: a lane each way when the street
+     * takes two, the middle when it only takes one */
+    a.o = (a.oneWay ? 0 : Math.min((w - CAR_MAX_W) / 2, Math.max((CAR_MAX_W + 0.5) / 2, w / 4)))
+      + (rnd() - 0.5) * 0.3;                                  // a little weave, still in lane
+  }
+  {
+    const lanes = new Map();
+    for (const a of cars) {
+      const k = a.p.id + '/' + a.dir;
+      if (!lanes.has(k)) lanes.set(k, []);
+      lanes.get(k).push(a);
+    }
+    for (const group of lanes.values()) {
+      const v = group.reduce((s, a) => s + a.v, 0) / group.length;   // one pace per lane
+      group.forEach((a, k) => {
+        a.v = v;
+        a.s0 = (k + 0.5) * a.p.len / group.length;                   // spread, never overtaking
+      });
+    }
+  }
 
   /* The four shapes a Mediterranean harbour street actually runs: a small city
    * car, a hatchback, an estate, a panel van. They differ in length, in body
@@ -1040,7 +1084,7 @@ let setLifeColours = () => {};
   lifeTick = t => {
     cars.forEach((a, i) => {
       const M = a.M;
-      const s = place(a, t, Math.min(1.5, a.p.w * 0.5 - 0.7) || 1);
+      const s = place(a, t, 1);   // a.o is already in metres (its lane offset)
       const sill = 0.26;                                   // wheel r 0.33 sets the ride height
       put(carBody, i, s.x, s.g + sill + M.bodyH / 2, s.y, M.L, M.bodyH, M.W, s.th);
       const cb = fwd(s, -M.cabX, 0);

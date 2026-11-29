@@ -45,8 +45,12 @@ for (const el of data.elements) {
   const spec = ROAD_W[t.highway];
   if (!spec || !el.geometry) continue;
   const w = parseFloat(t.width) || spec[0];
+  /* OSM knows which streets are one-way and in which sense relative to the way's
+   * own digitised direction; without it the engine can only guess from width. */
+  const oneway = t.oneway === 'yes' || t.oneway === 'true' || t.oneway === '1' ? 1
+    : (t.oneway === '-1' ? -1 : 0);
   for (const pts of clipLine(el.geometry.map(p => local(p.lat, p.lon)), half)) {
-    roads.push({ pts: pts.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), w, kind: spec[1], name: t.name || '', pave: PAVE[t.surface] || '' });
+    roads.push({ pts: pts.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]), w, kind: spec[1], name: t.name || '', pave: PAVE[t.surface] || '', oneway });
   }
 }
 

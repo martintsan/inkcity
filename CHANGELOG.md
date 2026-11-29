@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.16.0
+
+Cars stop driving through each other.
+
+Before this, every car drew its lateral offset at random and that offset was
+measured to the right of *its own* heading — which meant roughly half the traffic
+was driving in the oncoming lane, and two cars meeting simply passed through one
+another. Streets now get actual rules:
+
+- **One lane per direction, driven on the right** of one's own heading, on any
+  street wide enough for two cars. The offset is derived from the car's own width
+  (the widest body drawn is 1.8 m) so two cars meeting keep a hand's width
+  between them and both stay inside the kerb.
+- **One-way where the map says so.** `prep.mjs` now passes OSM's `oneway` through
+  (signed by the way's own direction, so `oneway=-1` works). In Gion that turns
+  out to be 八坂通.
+- **One-way where the street is too narrow to be anything else**: below
+  2 × car width + a hand's width (~4.2 m) a street carries one direction and
+  traffic keeps to the middle. Gion's four 3.5 m service lanes — the alleys
+  through a machiya block — are exactly this.
+- **Cars sharing a lane keep one pace and even spacing**, so nobody rear-ends or
+  gradually drives through the car in front. (A lane's cars had different speeds
+  and random starts before.)
+
+Verified by re-shooting the same street under 3× traffic density, old rules vs
+new: before, two cars sat on the centreline facing each other; now each keeps its
+own side and they pass.
+
+Known limits, stated so they are not mistaken for done: **crossings between two
+different street segments can still clip**, since priority at a junction needs an
+actual simulation, and **pedestrians and cyclists still walk through one another**
+(no crowd simulation yet).
+
+Existing scenes need a re-run of `prep` (not just `publish`) to pick up `oneway`.
+
 ## 0.15.2
 
 Fix: small objects no longer turn into black bars at overview zoom.

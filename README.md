@@ -52,6 +52,10 @@ extruded from a plan outline (transom, fullest beam, sharp stem) with a dark
 well, a mast or cabin, and a line to the nearest bollard. All of it is inked:
 one line-weight rule for the whole scene — the pen is a fraction of the thing it
 draws, clamped so it stays a hairline from far off and never a band from close.
+Traffic keeps to the rules of the street it is on: a lane per direction driven on
+the right, one-way where OSM says so or where the street is too narrow for two
+cars, and even spacing within a lane, so cars meet and pass instead of driving
+through each other.
 3-band toon walls, ink outlines, gabled/hipped roofs that follow the footprint with kawara
 or pantile banding and a ridge cap, paved streets with ink edges — where the map
 says `surface=sett` the lane is stone, where it says asphalt it stays asphalt —
