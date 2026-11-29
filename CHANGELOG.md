@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.15.0
+
+The small stuff is inked, and the whole scene now draws with one pen.
+
+- **Ink on street life and boats.** Cars, cyclists, pedestrians and harbour boats
+  get the same back-face ink outline the buildings have, so a dark car no longer
+  dissolves into a grey street and one walker no longer merges into the next.
+  Outlines are drawn by a second instanced mesh that *shares the source's
+  `instanceMatrix` attribute* — a moving figure carries its ink without a second
+  matrix write, and the pair is culled together so ink can never outlive its
+  object.
+- **One line-weight rule for everything.** Ink is now pushed in clip space, and
+  the pen is a fixed fraction of the thing it draws, clamped to a readable band:
+  `clamp(size / visibleWorldHalf * halfViewportPx, min, max)`. Buildings keep the
+  old behaviour below the cap (the line thickens as you come in, the way ink on
+  paper does) and stop swelling at 2.6 px; a walker's pen runs 0.8–1.9 px; a
+  launch's 1.0–2.3. This also fixes a latent bug the new zoom range exposed:
+  the old object-space shell put an 8–15 px black band along every roof edge at
+  z=14.
+- **The hand wobble scales with the line**, not with the paper, so zooming in no
+  longer turns a drawn edge into a wobbling ribbon.
+
+Portofino: 232 draw calls (from 206). Tests 9/9.
+
 ## 0.14.0
 
 Street life and the harbour stop being blocks and become assembled objects.

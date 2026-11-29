@@ -406,18 +406,79 @@ const facadeMaterial = new THREE.ShaderMaterial({
   },
 });
 
-/* ink outline: back-face shell pushed along normals (crisp silhouette + edges) */
+/* ink outline: back-face shell (crisp silhouette + edges), one line weight in
+ * screen pixels for everything in the scene.
+ *
+ * The old shell pushed its back faces along object-space normals by a fixed
+ * world thickness. That is what gives the drawing its hand-inked feel as you
+ * zoom in — the line thickens with the paper — but past a point it becomes a
+ * black band, and an object-space push is useless on an instanced part anyway
+ * (a car body is one box scaled 3.4 × 0.64 × 1.6, so it would fatten one axis
+ * and starve the other). So the push now happens in clip space, and a shell
+ * takes both a world thickness and a pixel cap: below the cap it behaves
+ * exactly as before, above it the line holds still instead of swelling.
+ * uWorldHalf is the camera's world half-height, so it tracks zoom. */
+const inkHalfH = { value: 400 };        // half the viewport in CSS px
+const inkWorldHalf = { value: 200 };    // half the visible world in metres
+const inkCache = new Map();
+function inkMat(thickM, minPx, maxPx) {
+  const key = thickM.toFixed(3) + '/' + minPx + '/' + maxPx;
+  if (inkCache.has(key)) return inkCache.get(key);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: thickM }, uMin: { value: minPx }, uMax: { value: maxPx }, uHalfH: inkHalfH, uWorldHalf: inkWorldHalf, uInk: { value: new THREE.Color(INK) } },
+    vertexShader: `
+      uniform float uT, uMin, uMax, uHalfH, uWorldHalf;
+      float h31(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
+      void main(){
+        #ifdef USE_INSTANCING
+          mat4 mv = modelViewMatrix * instanceMatrix;
+        #else
+          mat4 mv = modelViewMatrix;
+        #endif
+        vec4 clip = projectionMatrix * (mv * vec4(position, 1.0));
+        // how edge-on the face is: a face square to the lens barely moves, so
+        // only the silhouette shifts
+        vec3 nv = normalize(mat3(mv) * normal);
+        // One rule everywhere: the pen is a fraction of the thing it draws,
+        // clamped so it stays on the paper at any zoom — a hairline from afar,
+        // never a band from close.
+        float w = clamp((uT / uWorldHalf) * uHalfH, uMin, uMax);
+        // a per-vertex wobble keeps the line drawn rather than ruled, at a scale
+        // tied to the line itself rather than to the paper
+        vec2 jit = vec2(h31(position * 7.31), h31(position * 3.71 + 1.7)) - 0.5;
+        clip.xy += (nv.xy * w + jit * w * 0.55) * (1.0 / uHalfH) * clip.w;
+        gl_Position = clip;
+      }`,
+    fragmentShader: `uniform vec3 uInk; void main(){ gl_FragColor = vec4(uInk, 1.0); }`,
+    side: THREE.BackSide,
+  });
+  inkCache.set(key, m);
+  return m;
+}
+/* a building's pen is ~1.2 cm per metre of its own height; small objects pass
+ * their own nominal size (a walker 0.05, a car 0.06, a launch 0.09) */
 function shellFor(geo, thickness) {
-  const mat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>',
-      `#include <begin_vertex>\ntransformed += normal * ${thickness.toFixed(3)};\ntransformed += vec3(fract(sin(dot(position.xz, vec2(12.9898, 78.233))) * 43758.5453) - 0.5, fract(sin(dot(position.yz, vec2(39.346, 11.135))) * 24634.6345) - 0.5, fract(sin(dot(position.xy, vec2(73.156, 52.235))) * 65243.8765) - 0.5) * 0.12;`);
-  };
-  return new THREE.Mesh(geo, mat);
+  return new THREE.Mesh(geo, inkMat(thickness, 0, Math.max(2.6, thickness * 16)));
 }
 function outline(mesh, thickness = 0.18) {
   mesh.add(shellFor(mesh.geometry, thickness));
   return mesh;
+}
+
+/* ---- the same ink on instanced small objects ----------------------------
+ * A crowd cannot use an object-space push at all (every instance carries its own
+ * scale, so it would fatten one axis and starve another), but the screen-space
+ * pen above is scale-blind: it only needs the object's nominal size to know how
+ * heavy its line should be. The outline shares the source's instanceMatrix
+ * attribute, so a moving figure carries its ink with no second matrix write. */
+function inkShell(src, sizeM, minPx = 0.9, maxPx = 2.0) {
+  if (!src || !src.count) return null;
+  src.frustumCulled = false;   // colour and ink must be culled together, or you
+  const o = new THREE.InstancedMesh(src.geometry, inkMat(sizeM, minPx, maxPx), src.count);
+  o.frustumCulled = false;     // get stray ink where the object vanished
+  o.instanceMatrix = src.instanceMatrix;
+  scene.add(o);
+  return o;
 }
 
 /* scene(x,y) → three(x, up, y): shape uses (x,-y), extrude up, rotateX(-90°) */
@@ -937,6 +998,13 @@ let setLifeColours = () => {};
       if (m && m.count && m.instanceColor) m.instanceColor.needsUpdate = true;
   };
   setLifeColours();
+
+  /* Ink on the small stuff. It is what separates one walker from the next at
+   * arm's distance and keeps a dark car off a grey street. The head is outlined
+   * rather than the hair, so the cap sits inside one silhouette. */
+  for (const m of [carBody, carCab, carRoof]) inkShell(m, 0.06, 0.9, 2.2);
+  for (const m of [pedTorso, pedLegs, pedArms, pedHead]) inkShell(m, 0.05, 0.8, 1.9);
+  for (const m of [bikeFrame, bikeRider, bikeHead]) inkShell(m, 0.045, 0.8, 1.8);
 
   const place = (a, t, oScale) => {
     const s = a.s0 + a.v * t * a.dir;
@@ -1489,6 +1557,10 @@ let boatTick = () => {};
   const mastIm = n ? new THREE.InstancedMesh(mastGeo, toon(0x8a6f55), n) : null;
   const ims = [hullIm, wellIm, cabIm, mastIm].filter(Boolean);
   ims.forEach(m => scene.add(m));
+  /* the hull and its cabin take ink; the well is the dark interior, already a
+   * reading of tone rather than edge, and outlining it would double-draw inside
+   * the gunwale */
+  if (hullIm) { inkShell(hullIm, 0.09, 1.0, 2.3); inkShell(cabIm, 0.07, 1.0, 2.1); inkShell(mastIm, 0.05, 0.7, 1.3); }
   if (hullIm) DATA.boats.forEach((b, i) => hullIm.setColorAt(i, col.set(hullCols[(b.k || 0) % hullCols.length])));
   if (hullIm && hullIm.instanceColor) hullIm.instanceColor.needsUpdate = true;
 
@@ -1876,9 +1948,11 @@ function resize() {
   camera.left = -frustum * a; camera.right = frustum * a; camera.top = frustum; camera.bottom = -frustum;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  inkHalfH.value = Math.max(1, innerHeight / 2);   // ink is measured in CSS px
 }
 addEventListener('resize', resize); resize();
 function animate(t) {
+  inkWorldHalf.value = frustum / camera.zoom;   // the ink cap tracks how zoomed in we are
   boatTick(t);
   lifeTick(t);
   if (rippleMesh) rippleMesh.position.x = Math.sin(t * 0.25) * 0.6;
