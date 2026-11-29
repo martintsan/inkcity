@@ -118,6 +118,7 @@ const render = {
   palette: { ground: pal.ground || '#eadfc9', water: pal.water || '#86c6cc', grass: pal.grass || '#b4d784', wood: pal.wood || '#9cc069', road: pal.road || '#b8aeb2', pavement: pal.pavement || '#ebdfc8', slab: pal.slab || '#d8c5a3' },
   paletteDusk: style.paletteDusk || { ground: '#e0d6c2', water: '#5f93a0', grass: '#8fb56a', wood: '#7ba05a', road: '#a89e94', pavement: '#d6c9ae', slab: '#c4ad87' },
   season: style.season || 'summer',
+  seasons: style.seasons || [style.season || 'summer'],
   open: style.shutterOpen ?? 0.55,
   roofTex: (style.roof || {}).tex || null,
   buildings,

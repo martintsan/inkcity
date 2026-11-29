@@ -188,8 +188,11 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 
 ## P6 · 氛围：季节、天气、水、相机、图例
 
-- [ ] 四季 + 天气：leaves blossom/autumn/evergreen/snow、wx petals/fluff/
-  rain（斜雨丝+伞）/snow、haze、grass 色调、水面 ice 平 sheet。
+- [x] 四季（叶色 + 冬雪）：style.seasons 配置；树冠四套叶色（春含花信粉、
+  秋橙、冬霜绿）；winter 时纸面/草地/林地/屋顶/路面按系数泛白（统一
+  applyLook：dusk×winter 组合）；工具栏季节循环键 + `?season=` URL 参数。
+  - [ ] 余：天气 wx（rain/snow/petals/fluff、雨伞、haze）、冰面、
+    每条 season/occasion note 带 source。
 - [ ] 树形 7 种 instanced 变体 + 物种规则（Portofino：伞松 + 柏柱）+
   mix/share；照片补树 extra。
 - [x] 水升级：岸边浅→深处加深的 wash（顶点色网格，2m 格距距岸距离场）；

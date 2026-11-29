@@ -11,5 +11,5 @@
   "paving": { "style": "slabs", "size": 0.7, "colour": "#c6baa7" },
   "lamp": { "colour": "#5d6b66", "height": 4.6, "head": "#f3e7c4" },
   "cafes": { "umbrellas": ["#f3efe4", "#2f5f8a", "#b8483b"] },
-  "season": "summer"
+  "season": "summer", "seasons": ["summer", "autumn", "winter"]
 }

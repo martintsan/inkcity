@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- Seasons: `style.seasons` config cycles via a toolbar chip (🌸/☀/🍂/❄) or
+  `?season=`; four tree-canopy palettes (spring blossom tint, autumn oranges,
+  frosted winter greens); winter snow tint applied per-role (paper, grass,
+  wood, roofs, caps, pavements) through one unified day/dusk/winter look
+  function; ligurian ships summer→autumn→winter.
+
 ## 0.7.0
 
 - Water upgrade: per-cell colour wash (bright shallow near shore, deepening

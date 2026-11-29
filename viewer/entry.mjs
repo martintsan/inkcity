@@ -93,11 +93,13 @@ diffuseColor.rgb *= 0.95 + 0.07*mot + 0.02*(h21(gl_FragCoord.xy)-0.5);`);
 
 /* palette-role materials swap to the dusk palette on toggle */
 const duskSwap = [], duskUniforms = [], reflectors = [];
-function palMat(role, color) {
+const SEASONS = (DATA.seasons && DATA.seasons.length && DATA.seasons) || [DATA.season || 'summer'];
+let season = new URLSearchParams(location.search).get('season') || DATA.season || SEASONS[0];
+function palMat(role, color, winterK = 0) {
   const m = toon(color);
   const d = DATA.paletteDusk || {};
   const dc = role === 'walk' ? new THREE.Color(d.pavement || color).multiplyScalar(0.9) : new THREE.Color(d[role] || color);
-  duskSwap.push({ m, day: new THREE.Color(color), dusk: dc });
+  duskSwap.push({ m, day: new THREE.Color(color), dusk: dc, winterK });
   return m;
 }
 
@@ -316,7 +318,7 @@ function wallGeometry(b, base = 0) {
     pa.setY(i, y + 0.02);
   }
   tg.computeVertexNormals();
-  scene.add(new THREE.Mesh(tg, palMat('ground', PAPER)));
+  scene.add(new THREE.Mesh(tg, palMat('ground', PAPER, 0.75)));
   // skirt: the paper edge down to the slab, following the terrain
   const edge = [], N = 48;
   for (let i = 0; i <= N; i++) edge.push([-half + 2 * half * i / N, -half]);
@@ -411,7 +413,7 @@ for (const l of DATA.lawns) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  const m = new THREE.Mesh(g, palMat(l.kind === 'wood' ? 'wood' : 'grass', l.kind === 'wood' ? DATA.palette.wood : DATA.palette.grass));
+  const m = new THREE.Mesh(g, palMat(l.kind === 'wood' ? 'wood' : 'grass', l.kind === 'wood' ? DATA.palette.wood : DATA.palette.grass, l.kind === 'wood' ? 0.55 : 0.68));
   m.material.side = THREE.DoubleSide;
   scene.add(m);
 }
@@ -478,7 +480,7 @@ for (const l of DATA.lawns) {
       }
     }
   }
-  const roadMats = { motor: palMat('road', motorCol), walk: palMat('walk', walkCol) };
+  const roadMats = { motor: palMat('road', motorCol, 0.14), walk: palMat('walk', walkCol, 0.18) };
   // paving patterns on footways/squares: slabs running bond, ishidatami, tiles, grid
   {
     const pav = DATA.paving || { style: 'tiles', size: 0.6, colour: '#c6baa7' };
@@ -725,6 +727,7 @@ function lighthouse(b, base) {
 /* ---- buildings ---------------------------------------------------------- */
 const roofMat = (c) => {
   const m = toon(c);
+  duskSwap.push({ m, day: new THREE.Color(c), dusk: new THREE.Color(c), winterK: 0.3 }); // frost on roofs
   const ci = parseInt(c.slice(1), 16);
   const warm = (ci >> 16 & 255) > (ci >> 8 & 255) + 12 && (ci >> 8 & 255) > (ci & 255);
   const tex = DATA.roofTex || (warm ? 'pantile' : 'slate');
@@ -858,7 +861,11 @@ for (const b of DATA.buildings) {
     m.material.side = THREE.DoubleSide;
     scene.add(m);
   }
-  for (const [c, geos] of capByColor) scene.add(new THREE.Mesh(mergeGeometries(geos), toon(c)));
+  for (const [c, geos] of capByColor) {
+    const cm = toon(c);
+    duskSwap.push({ m: cm, day: new THREE.Color(c), dusk: new THREE.Color(c), winterK: 0.34 });
+    scene.add(new THREE.Mesh(mergeGeometries(geos), cm));
+  }
   if (roofGeos.length) scene.add(shellFor(mergeGeometries(roofGeos), 0.14));
 }
 
@@ -900,17 +907,27 @@ for (const b of DATA.buildings) {
 }
 
 /* ---- trees: illustrated crowns (flat blobs) + trunk --------------------- */
+const LEAVES = {
+  spring: [0x8fc96f, 0xa3d67f, 0x7fbb5f, 0xefc2d2, 0x93c46f],
+  summer: [0x6fae5a, 0x82bd63, 0x5f9e4f, 0x93c46f, 0x7ab35f],
+  autumn: [0xd98a3d, 0xc9762f, 0xb5a03c, 0x82bd63, 0x6fae5a],
+  winter: [0x628272, 0x7f9488, 0x93a99b, 0xa7bcb0, 0x6f8a7b],
+};
+let crownMesh = null;
+function setTreeColors() {
+  if (!crownMesh) return;
+  const greens = LEAVES[season] || LEAVES.summer;
+  const col = new THREE.Color();
+  for (let i = 0; i < crownMesh.count; i++) crownMesh.setColorAt(i, col.setHex(greens[(i * 3) % greens.length]));
+  crownMesh.instanceColor.needsUpdate = true;
+}
 {
   const crownGeo = new THREE.IcosahedronGeometry(1, 1);
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.26, 1, 6);
-  const greens = DATA.season === 'autumn'
-    ? [0xd98a3d, 0xc9762f, 0xb5a03c, 0x82bd63, 0x6fae5a]
-    : [0x6fae5a, 0x82bd63, 0x5f9e4f, 0x93c46f, 0x7ab35f];
   const trunkMat = toon(0x7a5a3a);
   const dummy = new THREE.Object3D();
   const crowns = new THREE.InstancedMesh(crownGeo, toon(0xffffff), DATA.trees.length);
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, DATA.trees.length);
-  const col = new THREE.Color();
   DATA.trees.forEach((t, i) => {
     const r = 2.0 + ((i * 7) % 5) * 0.45;
     const tall = (i % 4 === 0) ? 1.25 : 0.82; // some columnar, some round
@@ -919,13 +936,13 @@ for (const b of DATA.buildings) {
     dummy.rotation.y = (i * 1.7) % 6.28;
     dummy.updateMatrix();
     crowns.setMatrixAt(i, dummy.matrix);
-    crowns.setColorAt(i, col.setHex(greens[(i * 3) % greens.length]));
     dummy.position.set(t.x, elevAt(t.x, t.y) + t.h * 0.22, t.y);
     dummy.scale.set(1, t.h * 0.45, 1); dummy.rotation.y = 0;
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
   });
-  crowns.instanceColor.needsUpdate = true;
+  crownMesh = crowns;
+  setTreeColors();
   scene.add(crowns); scene.add(trunks);
 }
 
@@ -1123,11 +1140,16 @@ $('b-labels').addEventListener('click', () => {
   $('b-labels').classList.toggle('on', labelGroup.visible);
 });
 let dusk = false;
+const SNOW = new THREE.Color('#f3f1ea');
 function applyDusk(on) {
   dusk = on;
   document.body.classList.toggle('dusk', on);
   $('b-dusk').classList.toggle('on', on);
-  for (const s of duskSwap) s.m.color.copy(on ? s.dusk : s.day);
+  for (const s of duskSwap) {
+    const c = (on ? s.dusk : s.day).clone();
+    if (season === 'winter' && s.winterK) c.lerp(SNOW, s.winterK);
+    s.m.color.copy(c);
+  }
   for (const f of [facadeMaterial]) f.uniforms.dusk.value = on ? 1 : 0;
   for (const u of duskUniforms) u.value.set(on ? (DATA.paletteDusk || {}).water || DATA.palette.water : DATA.palette.water);
   sun.color.set(on ? 0xffb070 : 0xfff4e0); sun.intensity = on ? 0.95 : 1.15;
@@ -1135,6 +1157,18 @@ function applyDusk(on) {
 }
 $('b-dusk').addEventListener('click', () => applyDusk(!dusk));
 if (new URLSearchParams(location.search).has('dusk')) applyDusk(true);
+const bSe = $('b-season');
+if (SEASONS.length > 1) {
+  const lab = { spring: '🌸', summer: '☀', autumn: '🍂', winter: '❄' };
+  bSe.style.display = '';
+  bSe.textContent = (lab[season] || '') + ' ' + season;
+  bSe.addEventListener('click', () => {
+    season = SEASONS[(SEASONS.indexOf(season) + 1) % SEASONS.length];
+    bSe.textContent = (lab[season] || '') + ' ' + season;
+    setTreeColors(); applyDusk(dusk);
+  });
+}
+if (season !== 'summer') { setTreeColors(); applyDusk(dusk); }
 function writeHash() {
   const p = camera.position, t = controls.target;
   const ts = (Math.abs(t.x) > 0.1 || Math.abs(t.z) > 0.1) ? `&t=${t.x.toFixed(1)},${t.z.toFixed(1)}` : '';
