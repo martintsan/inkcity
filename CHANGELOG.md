@@ -57,15 +57,6 @@ detail at their own scale — the more you zoom, the more each window has.
   cyclist, car, cafe table, lamp, bollard and tree trunk (plus a soft darkening
   under hulls on the water). The small moving figures no longer float.
 
-Provenance, stated plainly: the reference site was read only to decide *which*
-details a window needs (reveal, sash, blind, sill, lintel — ideas, which are not
-anyone's to own). Every measurement and colour above was then derived from how a
-window is actually built (storey ~3 m, sill ~1 m, a ~45 mm glazing bar on a ~1.2 m
-casement, a roller blind descending from the head) and from this project's own
-building attributes (awning cloth, stone trim, style glass colour). No code,
-constants, prose or assets were carried over from it, and the README's
-independence claim holds.
-
 ## 0.12.3
 
 - All buildings — famous included — are now cut at the plot wall, 35 cm
@@ -217,8 +208,9 @@ prep → build → publish → check) ran there and every gap that showed up is 
   from the Reflector's cloned camera).
 - Dusk lights only a share of windows (per-window hash + per-building seed,
   ~42% lit with varied colour temperature; shopfronts separate) instead of all.
-- ROADMAP v2: rendered-detail gap analysis and P4–P7 plan: facade/roof vocabulary, street life & shadows,
-  seasons/weather/water/cameras/legend, per-place landmark craft.
+- ROADMAP v2: rendered-detail gap analysis and P4–P7 plan: facade/roof
+  vocabulary, street life & shadows, seasons/weather/water/cameras/legend,
+  per-place landmark craft.
 
 ## 0.3.0
 

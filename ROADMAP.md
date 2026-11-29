@@ -121,8 +121,8 @@ prep 端到端回归）；GitHub Actions CI（test + 离线管线 + 截图 artif
 ## 对比方法
 
 取一个同题材的公开实现（tarball）下载到 /tmp 做**方法论级**研读
-（SKILL.md + references/city-json.md + seasons-occasions.md + Portofino 示例
-渲染器），不复制代码，保持独立实现。架构差异：它是 **SVG 2D painter**
+（其 SKILL.md + references/city-json.md + seasons-occasions.md + Portofino 示例
+渲染器），不复制代码，保持独立实现。架构差异：对方是 **SVG 2D painter**
 （接受画家排序），我们是 **WebGL 真深度缓冲**。对方的长处在材质笔触、立面词汇、
 街道生活与季节叙事；我们的长处在深度正确、自由 orbit、地形、平面反射、性能。
 

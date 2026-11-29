@@ -10,8 +10,8 @@ isometric diorama — warm paper, flat colour, fine ink. The reader orbits and z
 it. Everything measurable comes from the map; the local character comes from a
 researched **style** (wall colourways, shutters, roof form, palette).
 
-**Why this engine.** It draws the hand-drawn isometric look with a
-real depth buffer (three.js + a 3-band toon shader + ink outlines), so none of the
+**Why this engine.** It draws the hand-drawn isometric look with a real depth
+buffer (three.js + a 3-band toon shader + ink outlines), so none of the
 painter's-algorithm sorting bugs that plague 2D isometric kits. Facade detail is a
 procedural shader (window grids, shutters, ground-floor shopfronts) applied to every
 face of every footprint — richer and more consistent than hand-painted elevations.
@@ -135,7 +135,8 @@ node SKILL_DIR/scripts/inkcity.mjs --lat 34.99856 --lon 135.77925 --place "Gion 
 ## Licence
 
 Ink City is **MIT** (see LICENSE): the engine, pipeline and page are free for
-commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep the credit.
+commercial use. Map data is © OpenStreetMap contributors (**ODbL**) — keep the
+credit.
 
 ## Files
 
